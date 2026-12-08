@@ -114,10 +114,53 @@ def build_payload(data, cfg=None):
 SUN_MIN_DEG = 2   # a sun needs at least this many distinct neighbours
 
 
+def split_by_hubs(members, adj, deg, ids):
+    """[(hub or None, [members])]: one galaxy per hub.
+
+    The hub is the node with the most distinct neighbours (>= SUN_MIN_DEG). When several
+    nodes tie for that maximum, each becomes the core of its own galaxy and every other
+    member joins the nearest hub: fewest hops inside the type's own nodes, then most
+    neighbours shared with the hub, then the hub's id. Below SUN_MIN_DEG there is no hub
+    and the type stays one galaxy."""
+    top = max(deg[i] for i in members)
+    if top < SUN_MIN_DEG:
+        return [(None, members)]
+    hubs = sorted((i for i in members if deg[i] == top), key=lambda i: ids[i])
+    if len(hubs) == 1:
+        return [(hubs[0], members)]
+    inside, dist, frontier = set(members), {}, []
+    for h in hubs:
+        dist[h] = (0, h)
+        frontier.append(h)
+    d = 0
+    while frontier:                                   # multi-source BFS; earlier hub wins ties
+        d += 1
+        nxt = []
+        for u in frontier:
+            for v in adj[u]:
+                if v in inside and v not in dist:
+                    dist[v] = (d, dist[u][1])
+                    nxt.append(v)
+        frontier = nxt
+    rank = {h: k for k, h in enumerate(hubs)}
+    parts = {h: [] for h in hubs}
+    for i in members:
+        if i in dist:
+            parts[dist[i][1]].append(i)
+        else:                                         # not connected inside the type
+            near = set(adj[i])
+            parts[min(hubs, key=lambda h: (-len(near & set(adj[h])), rank[h]))].append(i)
+    return [(h, parts[h]) for h in hubs]
+
+
 def build_universe(data):
     """payload.universe: the cluster / galaxy / system hierarchy. Indices = payload order.
 
-    deg = distinct neighbours. Per galaxy (cluster, type): suns = independent set
+    deg = distinct neighbours. A galaxy is (cluster, type, part): the type's most
+    connected node is its core (hub), and a tie for the most connections splits the
+    type into one galaxy per hub (split_by_hubs); "part" numbers them, and is omitted
+    when no type splits. The hub is always the galaxy's first sun and is never demoted.
+    Per galaxy: suns = independent set
     over members by (-deg, id) with deg >= SUN_MIN_DEG. Each non-sun binds to the
     galaxy sun minimising (-direct edges, -shared neighbours, -deg, id) among suns
     with deg >= its own; none -> dust. Planetless suns are demoted, then re-bound
@@ -137,9 +180,16 @@ def build_universe(data):
         adj[b][a] += 1
     deg = [len(x) for x in adj]
     cl = [node_group(x) for x in nodes]
-    gal = {}
+    by_type = {}
     for i, x in enumerate(nodes):
-        gal.setdefault((cl[i], node_type(x)), []).append(i)
+        by_type.setdefault((cl[i], node_type(x)), []).append(i)
+    gal, part, hub_of = {}, [0] * n, {}
+    for (c, t), mem in by_type.items():
+        for k, (hub, sub) in enumerate(split_by_hubs(mem, adj, deg, ids)):
+            gal[(c, t, k)] = sub
+            hub_of[(c, t, k)] = hub
+            for i in sub:
+                part[i] = k
 
     def bind(i, sunset, by_nbr):
         direct = {s: c for s, c in adj[i].items() if s in sunset}
@@ -158,7 +208,8 @@ def build_universe(data):
     owner = [None] * n
     members = {}
     for key in sorted(gal):
-        mem = sorted(gal[key], key=lambda i: (-deg[i], ids[i]))
+        hub = hub_of[key]
+        mem = sorted(gal[key], key=lambda i: (i != hub, -deg[i], ids[i]))
         suns = []
         for i in mem:
             if deg[i] < SUN_MIN_DEG:
@@ -174,7 +225,7 @@ def build_universe(data):
                 s = owner[i] = bind(i, sunset, by_nbr)
                 if s is not None:
                     members[s] += 1
-        lone = [s for s in suns if members[s] == 1]
+        lone = [s for s in suns if members[s] == 1 and s != hub]   # the core stays, planets or not
         for s in lone:
             del members[s]
             owner[s] = None
@@ -184,12 +235,15 @@ def build_universe(data):
             s = owner[i] = bind(i, aset, by_nbr)
             if s is not None:
                 members[s] += 1
-    order = sorted(members, key=lambda s: (cl[s], node_type(nodes[s]), -deg[s], ids[s]))
+    order = sorted(members, key=lambda s: (cl[s], node_type(nodes[s]), part[s], -deg[s], ids[s]))
     sidx = {s: k for k, s in enumerate(order)}
-    return {"v": 1, "minDeg": SUN_MIN_DEG,
-            "clusters": [g[0] for g in GROUPS] + ["Other"],
-            "sys": [-1 if s is None else sidx[s] for s in owner],
-            "sun": order}
+    out = {"v": 1, "minDeg": SUN_MIN_DEG,
+           "clusters": [g[0] for g in GROUPS] + ["Other"],
+           "sys": [-1 if s is None else sidx[s] for s in owner],
+           "sun": order}
+    if any(part):
+        out["part"] = part
+    return out
 
 
 def build_stats(data, cfg, out_dir):

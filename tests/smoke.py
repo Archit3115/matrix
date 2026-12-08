@@ -260,6 +260,25 @@ def main(argv=None):
         check(not own, f"graph.json indexes Matrix's own install dir: {own[:5]}")
         ok("the install dir and its output are not indexed")
 
+        # galaxies: the most connected node is the core; a tie for it splits the type
+        sys.path.insert(0, SRC)
+        import viz as vizmod
+        fn = lambda i: {"id": f"f{i}", "type": "function", "file": "a.py"}
+        tie = {"nodes": [fn(i) for i in range(8)] + [{"id": "doc", "type": "doc", "file": "r.md"}],
+               "edges": [{"src": f"f{a}", "dst": f"f{b}"} for a, b in
+                         ((0, 2), (0, 3), (0, 4), (1, 5), (1, 6), (1, 7))]
+                        + [{"src": "f0", "dst": "doc"}, {"src": "f1", "dst": "doc"}]}
+        uni = vizmod.build_universe(tie)
+        part, sun = uni.get("part"), uni["sun"]
+        check(part and part[0] != part[1] and all(part[k] == part[0] for k in (2, 3, 4))
+              and all(part[k] == part[1] for k in (5, 6, 7)) and {0, 1} <= set(sun),
+              f"a tie for the most connections did not split the galaxy around both hubs: {uni}")
+        lone = {"nodes": [fn(0), fn(1), fn(2)] + [{"id": f"d{i}", "type": "doc", "file": "r.md"} for i in range(3)],
+                "edges": [{"src": "f0", "dst": f"d{i}"} for i in range(3)] + [{"src": "f1", "dst": "d0"}]}
+        uni = vizmod.build_universe(lone)
+        check(0 in uni["sun"] and "part" not in uni, f"a galaxy's core was demoted to dust: {uni}")
+        ok("galaxies: the most connected node is the core; a tie splits the galaxy per hub")
+
         kb_dir = os.path.join(target, ".claude", "kb")
         made = [f for f in ("README.md", "log.md", "STATUS.md", ".kb.json")
                 if os.path.isfile(os.path.join(kb_dir, f))]

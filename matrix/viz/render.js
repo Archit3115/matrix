@@ -642,7 +642,7 @@
     } else lastSpin = 0;
     projectAll();
     camEmit();
-    SU.band = band; SU.cam.x = cam.panX; SU.cam.y = cam.panY; SU.cam.scale = cam.scale; SU.cam.W = W; SU.cam.H = H;
+    SU.band = band; SU.cam.fit = fitAll; SU.cam.x = cam.panX; SU.cam.y = cam.panY; SU.cam.scale = cam.scale; SU.cam.W = W; SU.cam.H = H;
     const r = last = MX.scene.update(SU);
     P.lastSegs = r.nLns;
     if (mode === "webgl") drawGL(r, now, fk); else drawCanvas(r);

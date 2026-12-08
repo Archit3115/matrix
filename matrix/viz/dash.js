@@ -225,7 +225,7 @@
     const c = universeCounts(), sub = (v, w) => fmt(v) + " shown" + (w ? " · " + w : "");
     MX.charts.tiles("ov-universe", [
       {key: "clusters", label: "Clusters", value: c.clusters, sub: sub(c.shown.clusters, "groups"), ratio: ratio(c.shown.clusters, c.clusters)},
-      {key: "galaxies", label: "Galaxies", value: c.galaxies, sub: sub(c.shown.galaxies, "types"), ratio: ratio(c.shown.galaxies, c.galaxies)},
+      {key: "galaxies", label: "Galaxies", value: c.galaxies, sub: sub(c.shown.galaxies, "one core each"), ratio: ratio(c.shown.galaxies, c.galaxies)},
       {key: "systems", label: "Solar systems", value: c.systems, sub: sub(c.shown.systems, "suns"), ratio: ratio(c.shown.systems, c.systems)},
       {key: "planets", label: "Planets", value: c.tot.planet, sub: sub(c.vis.planet), ratio: ratio(c.vis.planet, c.tot.planet)},
       {key: "dust", label: "Dust", value: c.tot.dust, sub: sub(c.vis.dust, "unbound"), ratio: ratio(c.vis.dust, c.tot.dust)},
@@ -653,7 +653,7 @@
     if (!pu) fail("no payload.universe");
     setView("overview");
     const sys = pu.sun.length, planets = pu.sys.reduce((a, s) => a + (s >= 0 ? 1 : 0), 0) - sys, dust = pu.sys.reduce((a, s) => a + (s < 0 ? 1 : 0), 0);
-    const gal = new Set(); for (let i = 0; i < N; i++) gal.add(g.group[i] + "/" + g.type[i]);
+    const gal = new Set(); for (let i = 0; i < N; i++) gal.add(g.group[i] + "/" + g.type[i] + "/" + (Array.isArray(pu.part) ? pu.part[i] : 0));   // a hub tie splits a type
     const want = {clusters: pu.clusters.length, galaxies: gal.size, systems: sys, planets, dust};
     const tiles = $("ov-universe").querySelectorAll("[data-key]");
     if (tiles.length !== 5) fail("tiles " + tiles.length);

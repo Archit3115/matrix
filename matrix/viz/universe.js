@@ -15,9 +15,9 @@
     DUST_W: 10, DUST_BANDS_BETWEEN: 1, GAL_K: 3.2, CL_K: 0.55,
     // combined pages: relatedness of two clusters = 1 - exp(-shared names / CL_LINK); an unrelated pair keeps CL_APART x more clearance
     CL_APART: 1.5, CL_LINK: 20,
-    SPIRAL_MIN: 400, PITCH: 0.32, ARM_KAPPA: 2.6, ARM_FLOOR: 0.03, SYS_ARM_KAPPA: 1.6,
+    SPIRAL_MIN: 12, PITCH: 0.32, ARM_KAPPA: 2.6, ARM_FLOOR: 0.03, SYS_ARM_KAPPA: 1.6,
     FILL_SYS: 0.3, FILL_RING: 0.7, FILL_DUST: 0.5, FILL_GAL: 0.9, SOLO_RING_MAX: 8, DUST_H_SPIRAL: 0.55, DUST_H_ELL: 0.3,
-    F_DM: 6, NFW_C: 4, F_DM_CL: 8, CORO: 0.7, P_RING: 30, P_GAL: 600, P_CL: 3600,
+    F_DM: 6, NFW_C: 4, F_DM_CL: 8, CORO: 0.7, P_RING: 30, P_GAL: 600, P_CL: 600,
     K_ANCHOR: 220, K_SUN: 260, K_PIN: 40, DAMP: 16, SUB: 1 / 120, DUST_TETHER: 20, CLAMP: 0.45, DRAG_K: 0.5, EPS_U: 0.05, DT_MAX: 0.2,
     // depth (3D): cluster z +- Z_CL x its radius (a loose shell), galaxy z +- Z_GAL x its lane radius around the cluster;
     // a galaxy's 2D ellipse (axis ratio q) is the face-on shadow of a circular disc inclined by acos(q), so x/y are
@@ -174,6 +174,10 @@
         const sl = [], dust = [];
         for (s = 0; s < nS; s++) if (sysGal[s] === g) sl.push(s);
         sl.sort((x, y) => sRad[y] - sRad[x] || x - y);
+        // the core: the system of the galaxy's most connected sun sits alone at the centre, the rest orbit it
+        let core = -1;
+        for (const k of sl) { const a = sample.systemSun[k]; if (core < 0 || deg[a] > deg[sample.systemSun[core]]) core = k; }
+        if (core >= 0 && sl[0] !== core) { sl.splice(sl.indexOf(core), 1); sl.unshift(core); }
         for (i = 0; i < n; i++) if (kind[i] === 0 && gal[i] === g) dust.push(i);
         const rd = C.LIFT / q, gd = sp * C.GAP_DUST / q, W = C.DUST_W * 2 * rd, hB = W / 2, clear = sp * C.DUST_CLEAR / q;
         const armFn = kap => (th, r) => C.ARM_FLOOR + Math.exp(kap * (Math.cos(arms * (th - Math.log(1 + r / (ra || 1)) / Math.tan(C.PITCH))) - 1));
@@ -254,7 +258,8 @@
         for (const L of galLanes[gg].lanes) if (L.idx.indexOf(s) >= 0) lg = L.g * gQ[gg];
         sClamp[s] = Math.max(0, C.CLAMP * Math.min(lg, sp * C.DUST_CLEAR) - wClamp);
       }
-      // 3. clusters: galaxies on lanes around the largest (cD) galaxy, in an isothermal intracluster halo
+      // 3. clusters: galaxies on lanes around the largest (cD) galaxy, in an isothermal intracluster halo; every
+      //    galaxy (and so every body in it) revolves around the cluster centre, the outer lane once per P_CL seconds
       const ggap = new Float32Array(nG), clVraw = [], clLanes = [];
       for (g = 0; g < nG; g++) ggap[g] = sp * C.GAL_K * Math.sqrt(galMass[g]);
       let refC = 0;
@@ -538,9 +543,18 @@
   for (let i = 0; i < N; i++) tGroup[g.type[i]] = g.group[i];
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const tOrder = D.types.map((_, t) => t).filter(t => tGroup[t] >= 0).sort((a, b) => tGroup[a] - tGroup[b] || cmp(D.types[a], D.types[b]));
-  const galOfType = new Int16Array(D.types.length).fill(-1), nGal = tOrder.length, galOf = new Uint16Array(N);
-  tOrder.forEach((t, k) => { galOfType[t] = k; });
-  for (let i = 0; i < N; i++) galOf[i] = galOfType[g.type[i]];
+  // a galaxy is (type, part): a type whose top nodes tie for the most connections is split into one galaxy per
+  // hub (payload.universe.part, viz.py split_by_hubs); its galaxies are named after their hubs
+  const partOf = i => (PU && Array.isArray(PU.part) ? PU.part[i] | 0 : 0);
+  const nPart = new Int32Array(D.types.length);
+  for (let i = 0; i < N; i++) nPart[g.type[i]] = Math.max(nPart[g.type[i]], partOf(i) + 1);
+  const galStart = new Int32Array(D.types.length).fill(-1), galDefs = [];
+  for (const t of tOrder) { galStart[t] = galDefs.length; for (let p = 0; p < nPart[t]; p++) galDefs.push({t, part: p, hub: -1}); }
+  const nGal = galDefs.length, galOf = new Uint16Array(N);
+  for (let i = 0; i < N; i++) {
+    const k = galOf[i] = galStart[g.type[i]] + partOf(i), G = galDefs[k];
+    if (G.hub < 0 || g.deg[i] > g.deg[G.hub] || (g.deg[i] === g.deg[G.hub] && i < G.hub)) G.hub = i;
+  }
   const radius = new Float32Array(N);                    // A10, world units before lift
   for (let i = 0; i < N; i++) { const r = role[i], q = Math.sqrt(g.deg[i]); radius[i] = r === 0 ? 3 + 2.2 * q : r === 1 ? 1.5 + 0.5 * q : 1; }
   const memStart = new Int32Array(nSys + 1), members = new Int32Array(N - role.reduce((a, r) => a + (r === 2 ? 1 : 0), 0));
@@ -552,7 +566,8 @@
     const fp = memStart.slice(0, nSys);
     for (const i of ord) members[fp[sysOf[i]]++] = i;
   }
-  const galaxies = tOrder.map(t => ({cluster: tGroup[t], type: D.types[t], name: D.types[t], size: 0, systems: [], dust: []}));
+  const galaxies = galDefs.map(({t, part, hub}) => ({cluster: tGroup[t], type: D.types[t], part, hub,
+    name: nPart[t] > 1 ? D.types[t] + " · " + g.label[hub] : D.types[t], size: 0, systems: [], dust: []}));
   for (let i = 0; i < N; i++) { const G = galaxies[galOf[i]]; G.size++; if (role[i] === 2) G.dust.push(i); }
   const systems = [];
   for (let s = 0; s < nSys; s++) { const k = galOf[sunOf[s]]; galaxies[k].systems.push(s); systems.push({sun: sunOf[s], galaxy: k, size: memStart[s + 1] - memStart[s], name: g.label[sunOf[s]]}); }
@@ -801,7 +816,7 @@
     if (!PU) fail("payload.universe missing");
     need(); await settled();
     if (CL.join() !== (D.groups || []).join() || (!(PU && PU.link) && CL.length !== MX.NG)) fail("clusters != payload.groups (one per file class)");
-    for (let k = 1; k < nGal; k++) { const a = galaxies[k - 1], b = galaxies[k]; if (!(a.cluster < b.cluster || (a.cluster === b.cluster && a.type < b.type))) fail("galaxy order at " + k); }
+    for (let k = 1; k < nGal; k++) { const a = galaxies[k - 1], b = galaxies[k]; if (!(a.cluster < b.cluster || (a.cluster === b.cluster && (a.type < b.type || (a.type === b.type && a.part < b.part))))) fail("galaxy order at " + k); }
     for (let i = 0; i < N; i++) {
       if (U.systemOf(i) !== PU.sys[i]) fail("system of " + g.id[i]);
       if (U.clusterOf(i) !== galaxies[galOf[i]].cluster || galaxies[galOf[i]].type !== D.types[g.type[i]]) fail("galaxy of " + g.id[i]);

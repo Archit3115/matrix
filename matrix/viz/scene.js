@@ -31,11 +31,12 @@
   // tint: hot ink mixed toward the neighbour's group ink; arcTint: arc ends mixed this far from the neutral filament
   // ink toward the group ink (hairline: threads are neutral grey, a faint tint at most). dens: U3+ idle edge alpha x
   // min(1, sqrt(dens / edges drawn)) (a deep zoom into a hub never piles up into a bright / dark fan); idle edges with
-  // an end behind the camera are dropped (gl.js also fades ends near it).
+  // an end behind the camera are dropped (gl.js also fades ends near it). out: zoomed-out fade of idle edges, x out[0] at
+  // the fit-all scale rising to x 1 at 2^out[1] x fit-all (many edges overlap when zoomed out and add up to bright bundles).
   const T = {
-    arc: [0.16, 0.13, 0.11], arcMid: 0.55, arcTint: 0.3, cap: [6, 16, 6, 90], fil: [[0.03, 0.1], [0.03, 0.1], [0.04, 0.12]],
+    arc: [0.075, 0.065, 0.06], arcMid: 0.55, arcTint: 0.3, cap: [6, 16, 6, 90], fil: [[0.02, 0.05], [0.02, 0.05], [0.025, 0.06]],
     near: 0.5, bend: 0.16, trim: 0.3, seg: 20, idle: [0.06, 0.08], hot: 0.6, path: 0.84, pq: 0.04, hotN: 24, tint: 0.2,
-    prov: [1, 0.7, 0.55], dens: 200, glow: [1.2, 0.5, 0.35], lineW: [1, 1, 1, 1, 1], keep: [0.6, 0.25], pad: 24,
+    out: [0.35, 3], prov: [1, 0.7, 0.55], dens: 200, glow: [1.2, 0.5, 0.35], lineW: [1, 1, 1, 1, 1], keep: [0.6, 0.25], pad: 24,
     ink: ["g", "g"], col: ["filament", "filament", "filament", "thread", "threadHot", "pathStroke"],
   };
 
@@ -257,7 +258,8 @@
     let ni = 0;   // idle edges that survive the cull (density cap)
     const indiv = band >= 3 || small;
     if (indiv) for (let e = 0; e < M; e++) if (ev[e] && !(hot && hot[e]) && !(OC[SRC[e]] & OC[DST[e]]) && !((OC[SRC[e]] | OC[DST[e]]) & 16) && nv[SRC[e]] && nv[DST[e]]) ni++;
-    const idle = T.idle[band > 3 ? 1 : 0] * Math.min(1, Math.sqrt(T.dens / Math.max(ni, 1)));
+    const zf = cam.fit > 0 ? Math.min(1, Math.max(T.out[0], T.out[0] + (1 - T.out[0]) * Math.log2(k / cam.fit) / T.out[1])) : 1;
+    const idle = T.idle[band > 3 ? 1 : 0] * zf * Math.min(1, Math.sqrt(T.dens / Math.max(ni, 1)));
     for (let e = 0; e < M; e++) {
       const h = hot ? hot[e] : 0;
       if ((!h && !indiv) || !ev[e]) continue;

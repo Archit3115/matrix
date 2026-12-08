@@ -198,7 +198,7 @@ mindmap
 |---|---|---|
 | Universe | the whole graph | Clusters laid out as loose shells around the centre. |
 | Cluster | one of Code, Data, Knowledge, Other | A soft wash of the group ink. Its name is labelled at U0. |
-| Galaxy | one node type within a cluster | A disc, spiral or elliptical, with its own inclination, gas body and core glow. Labelled "type · count" at U1. |
+| Galaxy | one node type within a cluster, around its most connected node (a tie splits the type into one galaxy per hub) | A disc, spiral (12+ bodies) or elliptical, with its own inclination, gas body and core glow; the core's system sits at the centre and everything else orbits it. Labelled "type · count" at U1. |
 | Solar system | a sun and its planets | Its own orbital plane. The sun has a centre pip, and the planets orbit it on rings. |
 | Dust | unbound members of a galaxy | A thin band of bodies in the disc. |
 | Body | one node | A hairline mark: a 1 px rim in the group ink, with a faint interior. |
