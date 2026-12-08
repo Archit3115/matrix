@@ -102,6 +102,9 @@ CORPUS = {
 
         Cancelled orders stay in [[Orders]] with a zero total.
         """,
+    "app/.env": "SMOKE_SECRET_VALUE=do-not-index\n",
+    "app/.env.example": "API_KEY=\n",
+    "docs/flow.mmd": "flowchart LR\n  a --> b\n",
     "sql/schema.sql": """
         CREATE TABLE sales.Customers (customer_id INT PRIMARY KEY, name NVARCHAR(100));
         CREATE TABLE sales.Orders (order_id INT PRIMARY KEY, customer_id INT, total DECIMAL(10,2));
@@ -299,6 +302,12 @@ def main(argv=None):
         check(None not in classes and {"python", "sql", "docs"} <= classes,
               f"graph.json node classes (taxonomy.py): {sorted(map(str, classes))}")
         ok(f"every node has a file class ({len(classes)} classes: {', '.join(sorted(classes))})")
+        by_file = {os.path.basename(n.get("file") or ""): n.get("cls") for n in nodes}
+        check(".env" not in by_file and "SMOKE_SECRET_VALUE" not in open(os.path.join(out_dir, "graph.json"), encoding="utf-8").read(),
+              "a .env secrets file was indexed")
+        check(by_file.get(".env.example") == "config" and by_file.get("flow.mmd") == "docs",
+              f".env.example / flow.mmd classed {by_file.get('.env.example')} / {by_file.get('flow.mmd')}")
+        ok(".env never indexed; .env.example is config, .mmd is docs")
 
         kbpy = os.path.join(mx, "kb.py")
         indexer = os.path.join(mx, "indexer.py")
