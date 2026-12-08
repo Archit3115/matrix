@@ -260,6 +260,86 @@ def main(argv=None):
         check(not own, f"graph.json indexes Matrix's own install dir: {own[:5]}")
         ok("the install dir and its output are not indexed")
 
+        kb_dir = os.path.join(target, ".claude", "kb")
+        made = [f for f in ("README.md", "log.md", "STATUS.md", ".kb.json")
+                if os.path.isfile(os.path.join(kb_dir, f))]
+        check(len(made) == 4, f"setup.py did not create the knowledge base at {kb_dir}: {made}")
+        ok("setup.py creates the knowledge base (memory contract layout) at install")
+
+        sub = os.path.join(target, "app")
+        p = subprocess.run([sys.executable, os.path.join(SRC, "setup.py"), sub, "--no-launcher",
+                            "--no-build", "--python", sys.executable], env=env,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        check(p.returncode == 2 and "already covered by Matrix" in p.stderr
+              and not os.path.exists(os.path.join(sub, ".claude")),
+              f"setup.py on a covered subfolder: exit {p.returncode}\n{p.stdout}{p.stderr}")
+        run([os.path.join(SRC, "setup.py"), sub, "--force", "--dry-run", "--no-launcher",
+             "--python", sys.executable], env)
+        check(not os.path.exists(os.path.join(sub, ".claude")), "--dry-run wrote into the subfolder")
+        ok("setup.py refuses a subfolder of an install (writes nothing); --force allows it")
+
+        other = os.path.join(base, "other-tool")
+        os.makedirs(other)
+        with open(os.path.join(other, "tool.py"), "w", encoding="utf-8") as fh:
+            fh.write("# someone else's code\n")
+        with open(os.path.join(other, "notes.md"), "w", encoding="utf-8") as fh:
+            fh.write("### [MEASURED] OTH-ER-001 - not ours\n")
+        cfg_other = os.path.join(base, "cfg-other.json")
+        with open(cfg_other, "w", encoding="utf-8") as fh:
+            json.dump({"roots": [target], "kb": other}, fh)
+        p = subprocess.run([sys.executable, os.path.join(mx, "kb.py"), "--config", cfg_other, "init"],
+                           env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        run([os.path.join(mx, "kb.py"), "--config", cfg_other, "reconcile", "--apply"], env)
+        check(p.returncode == 2 and "not a Matrix knowledge base" in p.stderr
+              and sorted(os.listdir(other)) == ["notes.md", "tool.py"],
+              f"kb.py init in another tool's folder: exit {p.returncode}, {sorted(os.listdir(other))}"
+              f"\n{p.stderr}")
+        ok("kb.py never moves into (or reconciles) a folder that is not a Matrix knowledge base")
+
+        with open(os.path.join(mx, "config.json"), encoding="utf-8") as fh:
+            fresh = json.load(fh)
+        check(fresh.get("roots") == ["../.."] and fresh.get("memory") == "auto",
+              f"setup.py wrote a machine-specific config: {fresh}")
+        ok("a fresh config.json is portable (roots ../.., memory auto)")
+
+        # a project folder copied from a Windows machine, install and all
+        moved = os.path.join(base, "moved")
+        make_corpus(moved)
+        mdir = os.path.join(moved, ".claude", "matrix")
+        os.makedirs(mdir)
+        os.makedirs(os.path.join(moved, ".claude", "kb"))
+        with open(os.path.join(moved, ".claude", "kb", "tool.py"), "w", encoding="utf-8") as fh:
+            fh.write("# another tool\n")
+        with open(os.path.join(mdir, "config.json"), "w", encoding="utf-8") as fh:
+            json.dump({"title": "Matrix", "roots": [{"path": "C:/Work", "label": "work"}],
+                       "memory": "C:/Users/someone/.claude/projects/C--Work/memory",
+                       "ignore_paths": ["C:/Work/.claude/kb"], "out_dir": "out"}, fh)
+        win = '"C:\\Work\\.venv\\Scripts\\python.exe" "C:\\Work\\.claude\\matrix\\indexer.py" --if-stale'
+        other_hook = {"type": "command", "command": "echo keep-me"}
+        with open(os.path.join(moved, ".claude", "settings.json"), "w", encoding="utf-8") as fh:
+            json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": win}]},
+                                          {"hooks": [other_hook]}]}}, fh)
+        run([os.path.join(SRC, "setup.py"), moved, "--no-launcher", "--python", sys.executable], env)
+        with open(os.path.join(mdir, "config.json"), encoding="utf-8") as fh:
+            got = json.load(fh)
+        with open(os.path.join(moved, ".claude", "settings.json"), encoding="utf-8") as fh:
+            hooks = json.dumps(json.load(fh))
+        check(got["roots"] == [{"path": "../..", "label": "work"}] and got["memory"] == "auto"
+              and got["ignore_paths"] == ["../kb"] and got["kb"] == "../matrix-kb",
+              f"copied config not rebased: {got}")
+        check("C:\\\\Work" not in hooks and "keep-me" in hooks and "indexer.py" in hooks,
+              f"settings.json hooks after the move: {hooks}")
+        check(os.listdir(os.path.join(moved, ".claude", "kb")) == ["tool.py"]
+              and os.path.isfile(os.path.join(moved, ".claude", "matrix-kb", ".kb.json"))
+              and any(f.startswith("config.json.matrix-bak") for f in os.listdir(mdir)),
+              "kb / backup after the move")
+        with open(os.path.join(mdir, "out", "graph.json"), encoding="utf-8") as fh:
+            mnodes = json.load(fh)["nodes"]
+        check(any((n.get("file") or "").endswith("service.py") for n in mnodes)
+              and not any("/kb/" in "/" + (n.get("file") or "") for n in mnodes),
+              "the moved install does not index its project (or indexes the other tool)")
+        ok("a folder copied from another machine is rebased: config, hooks, kb, graph")
+
         labels = json.dumps(nodes).lower()
         for want in ("monthly_sales", "sales.orders", "userservice", "architecture"):
             check(want in labels, f"graph.json has no node for {want!r}")

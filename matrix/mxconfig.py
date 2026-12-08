@@ -6,7 +6,8 @@ so the default root is <target>. Relative paths resolve against the config
 file's directory (the install dir when there is no file).
 
     roots        [{"path", "label"}] or bare path strings (label = folder name)
-    memory       optional notes dir, indexed as root "memory" (memory nodes)
+    memory       optional notes dir, indexed as root "memory" (memory nodes); "auto" =
+                 Claude Code's memory folder for this project on this machine
     ignore_paths folders (not names) never walked; out_dir and the install
                  dir (this folder) always are, whatever the config says
     data_dirs    walked for source/doc files only; big/data files -> dataset
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TARGET = os.path.dirname(os.path.dirname(HERE))
@@ -62,6 +64,32 @@ DEFAULTS = {
 }
 
 
+def project_of(install):
+    """The project folder of an install at <project>/.claude/matrix, else None."""
+    parts = os.path.normpath(install).replace("\\", "/").rstrip("/").split("/")
+    if len(parts) > 2 and parts[-1].lower() == "matrix" and parts[-2].lower() == ".claude":
+        return "/".join(parts[:-2]) or "/"
+    return None
+
+
+def find_memory(target):
+    """Claude Code's per-project memory folder for target on this machine, if it exists."""
+    if not target:
+        return None
+    base = os.path.join(os.path.expanduser("~"), ".claude", "projects")
+    want = {re.sub(r"[:\\/]", "-", target).lower(),
+            re.sub(r"[^A-Za-z0-9]", "-", target).lower()}
+    try:
+        names = sorted(os.listdir(base))
+    except OSError:
+        return None
+    for name in names:
+        mem = os.path.join(base, name, "memory")
+        if name.lower() in want and os.path.isdir(mem):
+            return mem
+    return None
+
+
 def load(path=None):
     """Config dict with absolute, forward-slash paths and every key present.
     `_path` is the file it came from (None = defaults), so callers can hand
@@ -85,6 +113,9 @@ def load(path=None):
         r["path"] = absp(r["path"])
         r.setdefault("label", os.path.basename(r["path"]).lower() or "root")
         roots.append(r)
+    # "auto": Claude Code's memory folder for this project on this machine (portable)
+    if cfg.get("memory") == "auto":
+        cfg["memory"] = find_memory(project_of(base))
     if cfg.get("memory"):
         cfg["memory"] = absp(cfg["memory"])
         if not any(r["label"] == "memory" for r in roots):
