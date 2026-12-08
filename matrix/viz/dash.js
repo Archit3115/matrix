@@ -12,7 +12,12 @@
   const PANE = {overview: "pane-overview", claims: "pane-claims", communities: "pane-communities", tables: "tableview"};
   const TIERS = ["SOURCE", "MEASURED", "INFERRED", "RETRACTED"];          // trust order (tiles)
   const RANK = {RETRACTED: 0, INFERRED: 1, MEASURED: 2, SOURCE: 3};       // table order
-  const T_CLAIM = D.types.indexOf("claim"), T_FILE = D.types.indexOf("file");
+  // payload types are class-qualified ("file · Python", viz.py node_type): match on the bare name
+  const baseType = t => String(D.types[t]).split(" \u00b7 ")[0];
+  const T_CLAIM = D.types.findIndex((_, t) => baseType(t) === "claim");
+  const FILE_T = D.types.map((_, t) => t).filter(t => baseType(t) === "file"), T_FILE = FILE_T.length ? FILE_T[0] : -1;
+  const IS_FILE = new Uint8Array(D.types.length);
+  FILE_T.forEach(t => { IS_FILE[t] = 1; });
   const canon = v => (v === "table" ? "tables" : v);
   const byStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);                    // code-unit order
   const nodeLink = i => `<a href="#n=${esc(E(g.id[i]))}" title="${esc(g.label[i])}">${esc(g.label[i])}</a>`;
@@ -57,7 +62,7 @@
         const m = g.meta.get(i), tr = (m && m.tier) || "";
         tierOf[i] = tr; claimTier[tr] = (claimTier[tr] || 0) + 1;
       }
-      if (t === T_FILE && g.file[i]) folderOf[i] = folder(g.file[i]);
+      if (IS_FILE[t] && g.file[i]) folderOf[i] = folder(g.file[i]);
       if (c >= 0) {
         commSize[c]++; commType[c * NT + t]++;
         if (t === T_CLAIM) commClaims[c]++;
@@ -82,7 +87,7 @@
     }
     memo = {
       kpis: {nodes: N, edges: M, orphans, claims: T_CLAIM < 0 ? 0 : typeCount[T_CLAIM],
-             communities: NC, files: T_FILE < 0 ? 0 : typeCount[T_FILE]},
+             communities: NC, files: FILE_T.reduce((a, t) => a + typeCount[t], 0)},
       typeCount, typeGroup, groupTypes, commSize, commClaims, commHub, commTopTypes, claimTier, tierOf, folderOf,
     };
     return memo;
@@ -145,6 +150,7 @@
   // ---- Overview ------------------------------------------------------------------------
   function renderOverview(pane) {
     const st = stats(), c = fx().counts(), k = st.kpis, typeOn = t => !!F.type && F.type.has(t);
+    const filesOn = () => FILE_T.length > 0 && !!F.type && F.type.size === FILE_T.length && FILE_T.every(typeOn);
     scope(pane);
     const um = universeMounts();
     prime(["ov-types", "ov-prov", "ov-rels", "ov-degree", "ov-folders"].concat(um ? ["ov-ucl"] : []));
@@ -158,8 +164,8 @@
        onActivate: () => fx().toggle("type", T_CLAIM), ratio: ratio(k.claims, k.nodes)},
       {key: "communities", label: "Communities", value: k.communities, sub: "open the tab",
        onActivate: () => setView("communities", {focus: true})},
-      {key: "files", label: "Files", value: k.files, sub: "filter type = file", pressed: typeOn(T_FILE),
-       onActivate: () => fx().toggle("type", T_FILE), ratio: ratio(k.files, k.nodes)},
+      {key: "files", label: "Files", value: k.files, sub: "filter type = file", pressed: filesOn(),
+       onActivate: () => fx().setFacet("type", filesOn() ? null : new Set(FILE_T)), ratio: ratio(k.files, k.nodes)},
     ]);
     if (um) renderUniverse();
     MX.charts.bar({mount: "ov-types", kicker: "Composition", title: "Nodes by type", unit: "nodes", facet: "type", labelHead: "Type", valueHead: "Nodes",
@@ -332,7 +338,7 @@
   const NODE_COLS = [
     {key: "node", label: "Node", get: i => g.label[i], cell: nodeLink, cls: "wrap"},
     {key: "cluster", label: "Cluster", get: i => D.groups[g.group[i]] || "", cls: "nowrap",
-     cell: i => `<span class="swatch--dot" data-group="${g.group[i] & 3}"></span> ${esc(D.groups[g.group[i]] || "")}`},
+     cell: i => `<span class="swatch--dot" data-group="${MX.gi(g.group[i])}"></span> ${esc(D.groups[g.group[i]] || "")}`},
     {key: "galaxy", label: "Galaxy", get: i => D.types[g.type[i]], cls: "nowrap soft"},
     {key: "system", label: "System", get: sysLabel, cls: "wrap", cell: i => { const s = sunOfNode(i); return s >= 0 ? nodeLink(s) : "—"; }},
     {key: "role", label: "Role", get: roleOf, cls: "nowrap soft"},
@@ -568,7 +574,7 @@
       if (F.type) fx().setFacet("type", null);
       setView("overview");
       const prov = () => marks("ov-prov").map(m => m[1]), before = prov().join();
-      const mark = () => $("ov-types").querySelector('a.mark[data-key="claim"]');
+      const mark = () => T_CLAIM < 0 ? null : $("ov-types").querySelector('a.mark[data-key="' + CSS.escape(D.types[T_CLAIM]) + '"]');
       if (!mark()) skip("no claim nodes to filter by");
       click(mark());
       if (!F.type || F.type.size !== 1 || !F.type.has(T_CLAIM)) fail("F.type " + (F.type && [...F.type]));

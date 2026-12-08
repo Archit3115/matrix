@@ -43,6 +43,8 @@ flowchart LR
 | `max_file_bytes` | `int` | `2000000` | Any file larger than this also becomes a `dataset` node, unread. |
 | `adf_json` | `bool` | `false` | Parse `*.json` as Azure Data Factory / Synapse artifacts. The parent folder name gives the kind (`pipeline`, `dataset`, `linkedservice`, `trigger`, `dataflow`), and `referenceName` values become `USES` edges. With `false`, `.json` files are skipped. |
 | `claims` | `bool` | `true` | Parse claim headings in Markdown. See [Claims](#claims). |
+| `all_files` | `bool` | `true` | Add a `file` node for every file Matrix does not parse (unread), hung on `folder` nodes with `IN_FOLDER` edges, so every file appears in its [class](../README.md#file-classes). `false` skips them, as before. |
+| `kb` | folder path or `false` | `<target>/.claude/kb` | The knowledge base `kb.py` writes findings to ([memory contract](MEMORY-CONTRACT.md)). Indexed like a root. Before every build the indexer reconciles it (`indexer.py --no-kb` skips that). `false` turns the knowledge base off. |
 | `out_dir` | `string` | `"out"` | Where `graph.json`, `cache.json`, `search.db`, `GRAPH_REPORT.md`, `INDEX.md`, `wiki/` and `graph.html` are written. Relative to the config file's folder. |
 | `title` | `string` | `"Matrix"` | The browser title and header of `graph.html`. HTML-escaped. |
 | `max_files` | `int` | `60000` | A build **from scratch** (`--full`, or no `graph.json` yet) refuses to start when the roots hold more files than this; the count stops just past the cap. `0` removes the cap. `indexer.py --force` overrides it once. An existing graph is always updated incrementally, whatever its size. |

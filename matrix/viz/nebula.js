@@ -41,7 +41,7 @@
   function inks() {                            // theme.js probe keys gasG<n> (--gas-g<n>), gasB<n> (--gas-g<n>-b), glowG<n>
     const q = S.theme.rgba;
     gas = !!(q.gasG0 && getComputedStyle(document.documentElement).getPropertyValue("--gas-g0").trim());
-    ink = [0, 1, 2, 3].map(g => gas ? [q["gasG" + g], q["gasB" + g], q["glowG" + g]] : [q["glowG" + g], q["glowG" + g], q["glowG" + g]]);
+    ink = Array.from({length: MX.NG}, (_, g) => g).map(g => gas ? [q["gasG" + g], q["gasB" + g], q["glowG" + g]] : [q["glowG" + g], q["glowG" + g], q["glowG" + g]]);
   }
   // spr[group] = [core -> rim at t = 0 .. 1 in 1/4 steps, glow]; radial a: 1 -> MID -> 0
   function sprites() {
@@ -49,7 +49,7 @@
     if (kk === key) return;
     key = kk; spr = [];
     const n = R.SPR, h = n / 2, m0 = R.MID[0], m1 = R.MID[1];
-    for (let g = 0; g < 4; g++) {
+    for (let g = 0; g < MX.NG; g++) {
       const row = [];
       for (let v = 0; v < 6; v++) {
         const s = canvas(n, n), x2 = s.getContext("2d"), im = x2.createImageData(n, n), d = im.data, t = v / 4;
@@ -82,9 +82,9 @@
     const N = MX.g.N, vis = S.nodeVisible, X = S.x, Y = S.y, nG = u.galaxies.length, rnd = rngOf(R.SEED);
     const mem = u.galaxies.map(() => []), maxR = new Float64Array(u.clusters.length), core = [];
     for (let i = 0; i < N; i++) if (vis[i]) mem[u.galaxyOf(i)].push(i);
-    u.clusters.forEach((_, c) => { if (u.centerOf("cluster", c)) blobs.push([c & 3, 5, ink[c & 3][2][3] * R.CL_A, u.radiusOf("cluster", c) * R.CL_R, -1, "cluster", c]); });
+    u.clusters.forEach((_, c) => { if (u.centerOf("cluster", c)) blobs.push([MX.gi(c), 5, ink[MX.gi(c)][2][3] * R.CL_A, u.radiusOf("cluster", c) * R.CL_R, -1, "cluster", c]); });
     for (let gk = 0; gk < nG; gk++) {
-      const m = mem[gk], p = u.centerOf("galaxy", gk), Rg = u.radiusOf("galaxy", gk), cl = u.galaxies[gk].cluster, g = cl & 3, a = ink[g][0][3];
+      const m = mem[gk], p = u.centerOf("galaxy", gk), Rg = u.radiusOf("galaxy", gk), cl = u.galaxies[gk].cluster, g = MX.gi(cl), a = ink[g][0][3];
       if (!m.length || !p || !(Rg > 0)) continue;
       blobs.push([g, 0, a * R.BODY_A, Rg * R.BODY_R, -1, "galaxy", gk]);
       const nb = M.ceil(R.PER_LOG2 * M.log2(m.length + 1)), sa = a * R.CLUMP_A / M.sqrt(M.max(1, nb / 6));
@@ -141,7 +141,7 @@
     const blob = (g, v, a, x, y, r) => { r *= k; if (r < 0.5 || !(a > 0)) return; ctx.globalAlpha = M.min(1, a); ctx.drawImage(spr[g][v], (x - rx) * k - r, (y - ry) * k - r, 2 * r, 2 * r); };
     const med = Q.MED[dark ? 0 : 1];
     if (med > 0) u.galaxies.forEach((G, j) => {
-      const p = u.centerOf("galaxy", j), Rg = u.radiusOf("galaxy", j) * R.BODY_R, g = G.cluster & 3;
+      const p = u.centerOf("galaxy", j), Rg = u.radiusOf("galaxy", j) * R.BODY_R, g = MX.gi(G.cluster);
       if (hit(p, Rg)) blob(g, 0, ink[g][0][3] * R.BODY_A * med, p[0], p[1], Rg);
     });
     const vis = S.nodeVisible, list = [];
@@ -150,8 +150,8 @@
       if (vis[sun] && r * s * Q.SYS_R >= Q.MIN_PX && hit([S.x[sun], S.y[sun]], r * Q.SYS_R)) list.push([r, sun]);
     });
     list.sort((a, b) => b[0] - a[0]).length = M.min(list.length, Q.CAP);
-    for (const [r, sun] of list) { const g = MX.g.group[sun] & 3; blob(g, 1, ink[g][0][3] * Q.SYS_A, S.x[sun], S.y[sun], r * Q.SYS_R); }
-    for (const [r, sun] of list) { const g = MX.g.group[sun] & 3; blob(g, 5, ink[g][2][3] * Q.CORE_A, S.x[sun], S.y[sun], r * Q.CORE_R); }
+    for (const [r, sun] of list) { const g = MX.gi(MX.g.group[sun]); blob(g, 1, ink[g][0][3] * Q.SYS_A, S.x[sun], S.y[sun], r * Q.SYS_R); }
+    for (const [r, sun] of list) { const g = MX.gi(MX.g.group[sun]); blob(g, 5, ink[g][2][3] * Q.CORE_A, S.x[sun], S.y[sun], r * Q.CORE_R); }
     ctx.globalAlpha = 1;
     sent = list.slice(0, 24).map(e => e[1]); snap = sent.map(i => [S.x[i], S.y[i]]);
     lastT = performance.now(); composeMs = lastT - t0; ver++;

@@ -145,7 +145,7 @@
       let i = 0;
       for (const gp of groups) {
         if (gp.label != null && gp.rows.length) {
-          body += `<g class="grp" aria-hidden="true"><circle class="sw g${(gp.swatch | 0) & 3}" cx="3" cy="${y + GH - 9.5}" r="3"/>` +
+          body += `<g class="grp" aria-hidden="true"><circle class="sw g${MX.gi(gp.swatch)}" cx="3" cy="${y + GH - 9.5}" r="3"/>` +
             `<text class="grp-t" x="${ind}" y="${y + GH - 6}">${esc(up(gp.label))}</text></g>`;
           y += GH;
         }

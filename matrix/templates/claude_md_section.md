@@ -22,4 +22,15 @@ switcher: open with `matrix` in any terminal (or
 `"{PY}" "{MX}\serve.py" --open`). The graph rebuilds automatically at
 the end of any turn that changed a file. See the `matrix` skill for the full
 command set.
+
+**Memory contract (findings are recorded automatically).** At the end of every
+turn that establishes, confirms, contradicts or retracts something durable,
+record it in that same turn without being asked, through the one write path:
+`"{PY}" "{MX}\kb.py" record --apply` with a JSON spec on stdin (see the `matrix`
+skill). Every claim has a tier (`MEASURED`, `SOURCE`, `INFERRED`, `EXTERNAL`) and
+a citation; search first (`kb.py find <words>`, retractions come first) and never
+write a twin; retract, never delete. Before every build the indexer retracts
+superseded claims and claims whose cited file is gone, and flags claims whose
+cited file changed: re-check those (`STATUS.md` in the KB lists them), then
+confirm, amend or retract.
 <!-- matrix:end -->

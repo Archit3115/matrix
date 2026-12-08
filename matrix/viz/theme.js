@@ -4,7 +4,6 @@
   // an rgb colour, even in forced colours. Every key below is defined in app.css's token block
   // (hairline token sheet + the universe inks); the var() fallbacks only guard a missing token.
   const TOKENS = {
-    g0: "--g0", g1: "--g1", g2: "--g2", g3: "--g3",
     surface: "--surface-1", text: "--text-primary", muted: "--muted",
     edgeIdle: "var(--edge-idle, var(--muted))",
     prov: "var(--prov-extracted, var(--muted))",
@@ -19,8 +18,6 @@
     nodeHi: "var(--node-highlight, var(--surface-1))",
     nodeRim: "var(--node-rim, var(--surface-1))",
     // universe: glow inks, threads, CMB ramp, labels. Fallbacks keep old sheets working.
-    glowG0: "var(--glow-g0, var(--g0))", glowG1: "var(--glow-g1, var(--g1))",
-    glowG2: "var(--glow-g2, var(--g2))", glowG3: "var(--glow-g3, var(--g3))",
     corona: "var(--glow-corona, var(--border))", halo: "var(--glow-halo, var(--border))",
     thread: "var(--glow-thread, var(--edge-idle, var(--muted)))", threadHot: "var(--glow-thread-hot, var(--muted))",
     particle: "var(--glow-particle, var(--text-primary))", glowState: "var(--glow-state, var(--accent-stroke, var(--text-primary)))",
@@ -29,12 +26,17 @@
     labelInk: "var(--label-ink, var(--text-primary))", labelInk2: "var(--label-ink-2, var(--text-secondary))",
     labelHalo: "var(--label-halo, var(--surface-1))",
     // v5 aurora gas: per-group gas core/rim inks, filament peak, backdrop gradient stops, sun-corona flag (alpha 0 = off)
-    gasG0: "var(--gas-g0, var(--glow-g0))", gasG1: "var(--gas-g1, var(--glow-g1))", gasG2: "var(--gas-g2, var(--glow-g2))", gasG3: "var(--gas-g3, var(--glow-g3))",
-    gasB0: "var(--gas-g0-b, var(--glow-g0))", gasB1: "var(--gas-g1-b, var(--glow-g1))", gasB2: "var(--gas-g2-b, var(--glow-g2))", gasB3: "var(--gas-g3-b, var(--glow-g3))",
     filament: "var(--glow-filament, var(--glow-thread-hot, var(--muted)))",
     backdrop1: "var(--backdrop-1, var(--page))", backdrop2: "var(--backdrop-2, var(--page))",
     sunCorona: "var(--sun-corona, var(--glow-corona, var(--border)))",
   };
+  // per colour slot (MX.NG, one per file class): body ink g<n>, glow, gas core / rim
+  for (let n = 0; n < MX.NG; n++) {
+    TOKENS["g" + n] = "--g" + n;
+    TOKENS["glowG" + n] = "var(--glow-g" + n + ", var(--g" + n + "))";
+    TOKENS["gasG" + n] = "var(--gas-g" + n + ", var(--glow-g" + n + ", var(--g" + n + ")))";
+    TOKENS["gasB" + n] = "var(--gas-g" + n + "-b, var(--glow-g" + n + ", var(--g" + n + ")))";
+  }
   // computed colour -> [r, g, b, a] in 0..1 (rgb/rgba channels are 0..255, color(srgb ...) channels 0..1)
   function toRgba(s) {
     const v = String(s).match(/-?[\d.]+(e-?\d+)?/g) || [], k = /^\s*color\(/.test(s) ? 1 : 255;

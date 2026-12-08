@@ -1077,7 +1077,7 @@ var HL = (() => {
     }
     const sel = S.selected;
     panel.classList.toggle("has-sel", sel >= 0);
-    if (sel >= 0) panel.style.setProperty("--sel-acc", "var(--g" + (MX.g.group[sel] & 3) + ")");
+    if (sel >= 0) panel.style.setProperty("--sel-acc", "var(--g" + MX.gi(MX.g.group[sel]) + ")");
     else panel.style.removeProperty("--sel-acc");
   }
 
