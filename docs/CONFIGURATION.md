@@ -26,15 +26,17 @@ flowchart LR
 
 > **`--config` at setup time.** `setup.py --config FILE` copies `FILE` to `<install>/config.json`. Because the file
 > moves, setup first rewrites any **relative** `roots`, `memory`, `ignore_paths` and `data_dirs` to absolute paths,
-> resolved against `FILE`'s folder, and prints each rewrite. `out_dir` stays relative to the install. A config you
-> place in `<install>/config.json` by hand is used as written: its relative paths resolve against the install folder.
+> resolved against `FILE`'s folder, and prints each rewrite. `out_dir` stays relative to the install. Absolute paths inside
+> the project are then made relative to the install, so the installed config stays portable. A config you place in
+> `<install>/config.json` by hand resolves relative paths against the install folder; rerunning setup makes it
+> portable (see [GUIDE.md](GUIDE.md#moving-to-another-machine)).
 
 ## Keys
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
 | `roots` | list of `string` or `{"path", "label"}` | `[<target>]` | The folders to index. A bare string uses the folder name, lower-cased, as its label. The label prefixes every file key (`orbit-shop/api/checkout.py`), so give each root a distinct label. |
-| `memory` | `string` or `null` | `null` | A notes folder, indexed as a root labelled `memory`. Its Markdown files become `memory` nodes rather than `doc` nodes, are linked to code by prose mentions, and are listed in the brief and the report. A root you label `memory` yourself behaves the same. |
+| `memory` | `string`, `"auto"` or `null` | `null` (setup writes `"auto"`) | A notes folder, indexed as a root labelled `memory`. `"auto"` is Claude Code's memory folder for this project (`~/.claude/projects/<mangled project path>/memory`) on the machine running Matrix, if it exists, so a config stays portable. Its Markdown files become `memory` nodes rather than `doc` nodes, are linked to code by prose mentions, and are listed in the brief and the report. A root you label `memory` yourself behaves the same. |
 | `ignore_dirs` | list of folder **names** | `.venv`, `venv`, `typings`, `node_modules`, `.git`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.ipynb_checkpoints`, `.databricks`, `.vscode`, `dist`, `build`, `.egg-info` | Never walked, at any depth. Names ending in `.egg-info` always match. Replacing the list replaces the defaults, so copy them if you want to keep them. |
 | `ignore_globs` | list of file-name globs | `*.min.js`, `*.lock`, `*.log` | File names (not paths) that are skipped. |
 | `ignore_paths` | list of folder **paths** | `[]` | Whole folders, with everything below them, never walked. The install folder and `out_dir` are always added. |

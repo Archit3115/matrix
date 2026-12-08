@@ -85,20 +85,7 @@ def code_files(src):
                     yield os.path.relpath(os.path.join(dirpath, name), src)
 
 
-def find_memory(target):
-    """Claude Code's per-project memory folder for target, if it exists."""
-    base = os.path.join(os.path.expanduser("~"), ".claude", "projects")
-    want = {re.sub(r"[:\\/]", "-", target).lower(),
-            re.sub(r"[^A-Za-z0-9]", "-", target).lower()}
-    try:
-        names = sorted(os.listdir(base))
-    except OSError:
-        return None
-    for name in names:
-        mem = os.path.join(base, name, "memory")
-        if name.lower() in want and os.path.isdir(mem):
-            return mem
-    return None
+find_memory = mxconfig.find_memory     # one rule for setup and the indexer
 
 
 def load_json_obj(raw, path):
@@ -158,6 +145,24 @@ def runs(command, folder, script, target):
     return False
 
 
+def stale_matrix_hook(command, target):
+    """True if command runs a Matrix install's indexer.py / session_brief.py at a path that
+    does not exist on this machine: a hook carried over from another machine (C:\\Work\\...
+    on a Mac, /Users/someone-else/... anywhere) that can only fail."""
+    c = command
+    for var in ("${CLAUDE_PROJECT_DIR}", "$CLAUDE_PROJECT_DIR", "%CLAUDE_PROJECT_DIR%"):
+        c = c.replace(var, target)
+    for m in TOKEN.finditer(c):
+        tok = m.group().replace('"', "").replace("'", "")
+        for t in (tok, tok.split("=", 1)[-1]):
+            parts = t.replace("\\", "/").split("/")
+            if (len(parts) >= 3 and parts[-1].lower() in SCRIPTS
+                    and [x.lower() for x in parts[-3:-1]] == [".claude", "matrix"]
+                    and not os.path.exists(os.path.join(target, os.path.expanduser(t)))):
+                return True
+    return False
+
+
 def update_hooks(data, py, mx, old_dir, target, path):
     hooks = data.setdefault("hooks", {})
     if not isinstance(hooks, dict):
@@ -184,6 +189,8 @@ def update_hooks(data, py, mx, old_dir, target, path):
         if not isinstance(cmd, str):
             return False
         if old_dir and any(runs(cmd, old_dir, s, target) for s in SCRIPTS):
+            return True
+        if stale_matrix_hook(cmd, target):
             return True
         return event in ours and runs(cmd, mx, ours[event][0], target)
 
@@ -397,6 +404,87 @@ def absolutize(cfg, base):
         if isinstance(cfg.get(key), list):
             cfg[key] = [fix(key, p) for p in cfg[key]]
     return done
+
+
+def _is_abs_any(p):
+    """Absolute on any OS: /x, ~/x, C:\\x or C:/x, \\\\server\\share."""
+    return isinstance(p, str) and bool(re.match(r"^(/|~|[A-Za-z]:[\\/]|\\\\)", p))
+
+
+def _slash(p):
+    return p.replace("\\", "/").rstrip("/")
+
+
+def _under(p, base):
+    a, b = _slash(p).lower(), _slash(base).lower()
+    return a == b or a.startswith(b + "/")
+
+
+def localize(cfg, target, mx):
+    """Make an installed config portable and right for this machine, in place.
+
+    - paths inside target become relative to the install (they survive a copy or move);
+    - a config copied from another machine (no root exists here) is rebased: paths under
+      its old project folder (its first root) move under target;
+    - a memory folder that is missing here, or is this project's Claude Code memory
+      folder, becomes "auto" (resolved per machine by mxconfig).
+    Paths elsewhere that exist are left as they are. Returns [(key, old, new)]."""
+    done = []
+    rel = lambda a: os.path.relpath(a, mx).replace("\\", "/")            # noqa: E731
+    roots = cfg.get("roots") if isinstance(cfg.get("roots"), list) else []
+    paths = [r.get("path") if isinstance(r, dict) else r for r in roots]
+    absolute = [p for p in paths if _is_abs_any(p)]
+    old = None
+    if absolute and not any(os.path.isdir(os.path.expanduser(p)) for p in absolute):
+        old = absolute[0]                      # the project folder on the machine it came from
+
+    def fix(key, p):
+        if not _is_abs_any(p):
+            return p
+        new = p
+        if old and _under(p, old):
+            tail = _slash(p)[len(_slash(old)):].lstrip("/")
+            new = rel(os.path.join(target, tail) if tail else target)
+        elif os.path.isabs(os.path.expanduser(p)) and _under(os.path.expanduser(p), target):
+            new = rel(os.path.expanduser(p))
+        if new != p:
+            done.append((key, p, new))
+        return new
+
+    if roots:
+        cfg["roots"] = [{**r, "path": fix("roots", r.get("path"))} if isinstance(r, dict)
+                        else fix("roots", r) for r in roots]
+    for key in ("ignore_paths", "data_dirs"):
+        if isinstance(cfg.get(key), list):
+            cfg[key] = [fix(key, p) for p in cfg[key]]
+    for key in ("kb", "out_dir"):
+        if _is_abs_any(cfg.get(key)):
+            cfg[key] = fix(key, cfg[key])
+    mem = cfg.get("memory")
+    if _is_abs_any(mem):
+        here = os.path.expanduser(mem)
+        mine = find_memory(target)
+        if not os.path.isdir(here) or (mine and os.path.samefile(here, mine)):
+            cfg["memory"] = "auto"
+            done.append(("memory", mem, "auto"))
+        else:
+            cfg["memory"] = fix("memory", mem)
+    return done
+
+
+def pick_kb(cfg, mx):
+    """kb unset and <project>/.claude/kb holds another tool's files: use .claude/matrix-kb
+    instead of failing (kb.py never moves into a folder that is not a knowledge base)."""
+    if cfg.get("kb") is not None:
+        return []
+    d = os.path.join(os.path.dirname(mx), "kb")
+    if not os.path.isdir(d) or os.path.exists(os.path.join(d, ".kb.json")):
+        return []
+    import kb as kbmod
+    if all(e in kbmod.KB_ENTRIES or e in (".DS_Store", "Thumbs.db") for e in os.listdir(d)):
+        return []
+    cfg["kb"] = "../matrix-kb"
+    return [("kb", "../kb (another tool's folder)", "../matrix-kb")]
 
 
 def backup_path(path):
@@ -640,20 +728,33 @@ def main(argv=None):
                 raise SetupError(f"--config {args.config} not found")
             cfg = load_json_obj(raw, args.config)
             rewritten = absolutize(cfg, os.path.dirname(os.path.abspath(args.config)))
+            rewritten += localize(cfg, target, mx)
             if rewritten:                          # else copy the bytes verbatim
                 text = decode(raw, args.config).lstrip("﻿")
                 raw = (json.dumps(cfg, indent=indent_of(text), ensure_ascii=False)
                        + "\n").replace("\n", eol_of(text)).encode("utf-8")
             plan(cfg_path, raw, backup=True)
         elif os.path.isfile(cfg_path):
-            cfg = load_json_obj(read(cfg_path), cfg_path)
+            raw = read(cfg_path)
+            cfg = load_json_obj(raw, cfg_path)
+            localized = localize(cfg, target, mx) + pick_kb(cfg, mx)
+            if localized:                          # backed up, then rewritten portable
+                text = decode(raw, cfg_path).lstrip("\ufeff")
+                plan(cfg_path, (json.dumps(cfg, indent=indent_of(text), ensure_ascii=False)
+                                + "\n").replace("\n", eol_of(text)).encode("utf-8"),
+                     backup=True)
+                rewritten += [(k, o, n) for k, o, n in localized]
         else:
-            memory = os.path.abspath(args.memory) if args.memory else find_memory(target)
-            cfg = {"title": "Matrix", "roots": [target.replace("\\", "/")]}
-            if memory:
-                cfg["memory"] = memory.replace("\\", "/")
+            # portable: paths are relative to the install, memory is found per machine
+            cfg = {"title": "Matrix", "roots": ["../.."]}
+            if args.memory:
+                cfg["memory"] = os.path.abspath(args.memory).replace("\\", "/")
+                localize(cfg, target, mx)
+            else:
+                cfg["memory"] = "auto"
             cfg["ignore_paths"] = ["."]               # keep Matrix's own code out
             cfg["out_dir"] = "out"
+            rewritten += pick_kb(cfg, mx)
             plan(cfg_path, (json.dumps(cfg, indent=2) + "\n").encode("utf-8"))
         out = os.path.normpath(os.path.join(mx, os.path.expanduser(
             cfg.get("out_dir") or mxconfig.DEFAULTS["out_dir"])))
@@ -683,7 +784,7 @@ def main(argv=None):
 
     other = [c for c in changes if not (c[0].startswith(mx + os.sep) and c[0] != cfg_path)]
     for key, old_p, new_p in rewritten:
-        print(f"  config: {key} {old_p!r} -> {new_p!r} (relative to {args.config})")
+        print(f"  config: {key} {old_p!r} -> {new_p!r}")
     if args.dry_run:
         print(f"Matrix setup plan for {target} (dry run, nothing written)")
         if n_code:

@@ -133,16 +133,44 @@ With no `--config` and no existing `MX/config.json`, setup writes:
 ```json
 {
   "title": "Matrix",
-  "roots": ["C:/projects/demos/orbit-shop"],
-  "memory": "C:/Users/you/.claude/projects/C--projects-demos-orbit-shop/memory",
+  "roots": ["../.."],
+  "memory": "auto",
   "ignore_paths": ["."],
   "out_dir": "out"
 }
 ```
 
-`memory` appears only when that folder exists. `"ignore_paths": ["."]` is the install folder itself; Matrix also
-always ignores its own install folder and `out_dir`. Every other key takes its default; see
+The config is **portable**: every path is relative to the install folder (`../..` is the project), and
+`"memory": "auto"` means Claude Code's memory folder for this project on whichever machine runs it. Copy or move
+the project folder and the config still points at the right places. `"ignore_paths": ["."]` is the install folder
+itself; Matrix also always ignores its own install folder and `out_dir`. Every other key takes its default; see
 [CONFIGURATION.md](CONFIGURATION.md).
+
+### Moving to another machine
+
+What travels with the project folder and what belongs to one machine:
+
+| File | Travels? | On a new machine |
+|---|---|---|
+| `.claude/matrix/config.json` | yes: relative paths, `memory: auto` | used as is |
+| `.claude/kb/` (the knowledge base) | yes | used as is |
+| `.claude/matrix/out/` | yes, but rebuilt | the next build refreshes it |
+| `CLAUDE.md` block, `.claude/skills/matrix/SKILL.md` | no: they hold this machine's interpreter path | rewritten by setup |
+| `.claude/settings.json` hooks | no: same reason | rewritten by setup |
+| `matrix` launcher, Multiverse registry | no: they live in your home folder | written by setup |
+
+So after copying a project to another machine (or another OS), run setup on it once. Setup also repairs what an
+older, machine-specific install carried over, printing each change and backing up `config.json` first:
+
+- **Config from another machine.** If no root in `config.json` exists here, its first root is taken as the old
+  project folder and every path under it (roots, `ignore_paths`, `data_dirs`, `kb`, `out_dir`) is rebased onto
+  this folder, as a relative path. Absolute paths inside the project become relative too. A `memory` folder that
+  does not exist here becomes `"auto"`. Paths elsewhere that do exist are left alone.
+- **Hooks from another machine.** A hook that runs a Matrix `indexer.py` or `session_brief.py` at a path that does
+  not exist here (`C:\Work\.claude\matrix\indexer.py` on a Mac) is removed; it could only fail. Other hooks
+  are kept.
+- **A `.claude/kb` that is not Matrix's.** If that folder already holds another tool's files, the knowledge base
+  goes to `.claude/matrix-kb` instead (`"kb": "../matrix-kb"`). Nothing in the other folder is touched.
 
 ---
 

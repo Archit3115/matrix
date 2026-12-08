@@ -296,6 +296,50 @@ def main(argv=None):
               f"\n{p.stderr}")
         ok("kb.py never moves into (or reconciles) a folder that is not a Matrix knowledge base")
 
+        with open(os.path.join(mx, "config.json"), encoding="utf-8") as fh:
+            fresh = json.load(fh)
+        check(fresh.get("roots") == ["../.."] and fresh.get("memory") == "auto",
+              f"setup.py wrote a machine-specific config: {fresh}")
+        ok("a fresh config.json is portable (roots ../.., memory auto)")
+
+        # a project folder copied from a Windows machine, install and all
+        moved = os.path.join(base, "moved")
+        make_corpus(moved)
+        mdir = os.path.join(moved, ".claude", "matrix")
+        os.makedirs(mdir)
+        os.makedirs(os.path.join(moved, ".claude", "kb"))
+        with open(os.path.join(moved, ".claude", "kb", "tool.py"), "w", encoding="utf-8") as fh:
+            fh.write("# another tool\n")
+        with open(os.path.join(mdir, "config.json"), "w", encoding="utf-8") as fh:
+            json.dump({"title": "Matrix", "roots": [{"path": "C:/Work", "label": "work"}],
+                       "memory": "C:/Users/someone/.claude/projects/C--Work/memory",
+                       "ignore_paths": ["C:/Work/.claude/kb"], "out_dir": "out"}, fh)
+        win = '"C:\\Work\\.venv\\Scripts\\python.exe" "C:\\Work\\.claude\\matrix\\indexer.py" --if-stale'
+        other_hook = {"type": "command", "command": "echo keep-me"}
+        with open(os.path.join(moved, ".claude", "settings.json"), "w", encoding="utf-8") as fh:
+            json.dump({"hooks": {"Stop": [{"hooks": [{"type": "command", "command": win}]},
+                                          {"hooks": [other_hook]}]}}, fh)
+        run([os.path.join(SRC, "setup.py"), moved, "--no-launcher", "--python", sys.executable], env)
+        with open(os.path.join(mdir, "config.json"), encoding="utf-8") as fh:
+            got = json.load(fh)
+        with open(os.path.join(moved, ".claude", "settings.json"), encoding="utf-8") as fh:
+            hooks = json.dumps(json.load(fh))
+        check(got["roots"] == [{"path": "../..", "label": "work"}] and got["memory"] == "auto"
+              and got["ignore_paths"] == ["../kb"] and got["kb"] == "../matrix-kb",
+              f"copied config not rebased: {got}")
+        check("C:\\\\Work" not in hooks and "keep-me" in hooks and "indexer.py" in hooks,
+              f"settings.json hooks after the move: {hooks}")
+        check(os.listdir(os.path.join(moved, ".claude", "kb")) == ["tool.py"]
+              and os.path.isfile(os.path.join(moved, ".claude", "matrix-kb", ".kb.json"))
+              and any(f.startswith("config.json.matrix-bak") for f in os.listdir(mdir)),
+              "kb / backup after the move")
+        with open(os.path.join(mdir, "out", "graph.json"), encoding="utf-8") as fh:
+            mnodes = json.load(fh)["nodes"]
+        check(any((n.get("file") or "").endswith("service.py") for n in mnodes)
+              and not any("/kb/" in "/" + (n.get("file") or "") for n in mnodes),
+              "the moved install does not index its project (or indexes the other tool)")
+        ok("a folder copied from another machine is rebased: config, hooks, kb, graph")
+
         labels = json.dumps(nodes).lower()
         for want in ("monthly_sales", "sales.orders", "userservice", "architecture"):
             check(want in labels, f"graph.json has no node for {want!r}")
