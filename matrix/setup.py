@@ -535,6 +535,39 @@ def install_launcher(py, mx, folder):
     return folder
 
 
+def covering_install(target):
+    """The nearest ancestor folder of target that already has a Matrix install, or None.
+
+    An install is <folder>/.claude/matrix holding both config.json and indexer.py, so
+    the launcher's ~/.claude/matrix (no indexer) never counts. Both the given and the
+    resolved spelling of target are walked, so a symlinked path is caught too.
+    """
+    seen = set()
+    for start in (os.path.abspath(target), os.path.realpath(target)):
+        folder = os.path.dirname(start)
+        while folder and folder not in seen:
+            seen.add(folder)
+            mx = os.path.join(folder, ".claude", "matrix")
+            if all(os.path.isfile(os.path.join(mx, f)) for f in ("config.json", "indexer.py")):
+                return folder
+            parent = os.path.dirname(folder)
+            if parent == folder:
+                break
+            folder = parent
+    return None
+
+
+def kb_root(cfg, mx):
+    """The knowledge-base folder this install writes to (mxconfig's rule), or None if off."""
+    kb = cfg.get("kb")
+    if kb is False or kb == "":
+        return None
+    if kb is None:
+        return os.path.join(os.path.dirname(mx), "kb")
+    kb = os.path.expanduser(kb)
+    return os.path.normpath(kb if os.path.isabs(kb) else os.path.join(mx, kb))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Install Matrix into a project.")
     ap.add_argument("target", help="project folder")
@@ -555,6 +588,9 @@ def main(argv=None):
     ap.add_argument("--launcher-dir", metavar="DIR",
                     help="folder for the `matrix` launcher (default: see above)")
     ap.add_argument("--dry-run", action="store_true", help="print the plan, write nothing")
+    ap.add_argument("--force", action="store_true",
+                    help="install even when a parent folder already has Matrix (a separate "
+                         "graph and knowledge base for this subfolder)")
     args = ap.parse_args(argv)
     sys.stdout.reconfigure(errors="replace")      # diffs may hold non-ASCII text
 
@@ -563,6 +599,18 @@ def main(argv=None):
         if not os.path.isdir(target):
             raise SetupError(f"target {target} is not a folder")
         mx = os.path.join(target, ".claude", "matrix")
+        # one install (and one knowledge base) per project: a subfolder of an installed
+        # folder is already covered by the parent's CLAUDE.md, graph and kb. Updating an
+        # install that already exists here is always allowed.
+        parent = covering_install(target)
+        if parent and not args.force and not os.path.isdir(mx):
+            raise SetupError(
+                f"{target} is already covered by Matrix at {parent} (its CLAUDE.md, graph "
+                f"and knowledge base apply here too); run setup on {parent} to update it, "
+                f"or pass --force for a separate graph and knowledge base in this subfolder")
+        if parent:
+            print(f"  note: inside {parent}, which has its own Matrix install; this subfolder "
+                  f"gets a separate graph and knowledge base")
         py = (os.path.abspath(shutil.which(args.python) or args.python) if args.python
               else sys.executable)
         if not os.path.isfile(py):
@@ -655,6 +703,9 @@ def main(argv=None):
         if bin_dir:
             for path in launcher_files(py, mx, bin_dir):
                 print(f"  launcher {path}")
+        kb_dir = kb_root(cfg, mx)
+        if kb_dir and not os.path.isdir(kb_dir):
+            print(f"  create  {show(kb_dir)} (knowledge base: memory contract layout)")
         if not args.no_build:
             print(f"  build   {py} {os.path.join(mx, 'indexer.py')} --full --quiet")
         return 0
@@ -703,6 +754,15 @@ def main(argv=None):
         print(f"  universe {home['id']} (home) in {scopes.registry_path()}")
     except Exception as exc:
         print(f"  (multiverse registry not updated: {type(exc).__name__}: {exc})")
+    kb_dir = kb_root(cfg, mx)
+    if kb_dir:                                    # the knowledge base exists from turn one
+        p = subprocess.run([py, os.path.join(mx, "kb.py"), "--config", cfg_path, "init"],
+                           capture_output=True, text=True)
+        if p.returncode:
+            print(f"setup: error: knowledge base not created ({(p.stderr or p.stdout).strip()}); "
+                  f'rerun "{py}" "{os.path.join(mx, "kb.py")}" init', file=sys.stderr)
+            return 1
+        print(f"  kb      {show(kb_dir)} (memory contract)")
     launcher = None
     if bin_dir:                                   # never fails setup either
         try:

@@ -78,7 +78,8 @@ flowchart TD
   write --> fail{"a write failed?"}
   fail -->|"yes"| rb["roll back every file already written<br/>exit 1"]
   fail -->|"no"| reg["register TARGET as a home universe<br/>in $MATRIX_HOME/scopes.json"]
-  reg --> launch["install the matrix launcher<br/>unless --no-launcher"]
+  reg --> kbi["create the knowledge base<br/>(kb.py init) unless kb is false"]
+  kbi --> launch["install the matrix launcher<br/>unless --no-launcher"]
   launch --> buildq{"--no-build?"}
   buildq -->|"no"| bld["indexer.py --full --quiet"]
   buildq -->|"yes"| done(["done"])
@@ -86,7 +87,14 @@ flowchart TD
 ```
 
 Registering the universe and installing the launcher never fail the setup; a problem there is printed and the
-setup continues.
+setup continues. Creating the knowledge base (`<target>/.claude/kb`, see [MEMORY-CONTRACT.md](MEMORY-CONTRACT.md))
+does: the memory contract applies from the first turn, so it must exist.
+
+**One install per project.** If a parent folder of the target already has Matrix, setup stops with an error and
+writes nothing: that parent's `CLAUDE.md`, graph and knowledge base already cover the subfolder, and a second
+install would split the findings into two knowledge bases. Run setup on the parent instead, or pass `--force` for a
+deliberately separate graph and knowledge base. Updating an install that already exists in the target is always
+allowed.
 
 ### Setup flags
 
@@ -102,6 +110,7 @@ setup continues.
 | `--no-launcher` | off | Do not install the `matrix` launcher. |
 | `--launcher-dir DIR` | see below | The folder for the `matrix` / `matrix.cmd` scripts. |
 | `--dry-run` | off | Print the plan and the diffs, and write nothing. |
+| `--force` | off | Install even when a parent folder already has Matrix (a separate graph and knowledge base for the subfolder). |
 
 The launcher goes in the first writable folder of: `~/.local/bin` (only if it is already on `PATH`), then
 `%LOCALAPPDATA%\Programs\matrix\bin` on Windows or `~/.local/bin` elsewhere. Setup never edits `PATH`. If the folder

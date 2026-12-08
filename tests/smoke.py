@@ -260,6 +260,24 @@ def main(argv=None):
         check(not own, f"graph.json indexes Matrix's own install dir: {own[:5]}")
         ok("the install dir and its output are not indexed")
 
+        kb_dir = os.path.join(target, ".claude", "kb")
+        made = [f for f in ("README.md", "log.md", "STATUS.md", ".kb.json")
+                if os.path.isfile(os.path.join(kb_dir, f))]
+        check(len(made) == 4, f"setup.py did not create the knowledge base at {kb_dir}: {made}")
+        ok("setup.py creates the knowledge base (memory contract layout) at install")
+
+        sub = os.path.join(target, "app")
+        p = subprocess.run([sys.executable, os.path.join(SRC, "setup.py"), sub, "--no-launcher",
+                            "--no-build", "--python", sys.executable], env=env,
+                           capture_output=True, text=True, encoding="utf-8", errors="replace")
+        check(p.returncode == 2 and "already covered by Matrix" in p.stderr
+              and not os.path.exists(os.path.join(sub, ".claude")),
+              f"setup.py on a covered subfolder: exit {p.returncode}\n{p.stdout}{p.stderr}")
+        run([os.path.join(SRC, "setup.py"), sub, "--force", "--dry-run", "--no-launcher",
+             "--python", sys.executable], env)
+        check(not os.path.exists(os.path.join(sub, ".claude")), "--dry-run wrote into the subfolder")
+        ok("setup.py refuses a subfolder of an install (writes nothing); --force allows it")
+
         labels = json.dumps(nodes).lower()
         for want in ("monthly_sales", "sales.orders", "userservice", "architecture"):
             check(want in labels, f"graph.json has no node for {want!r}")

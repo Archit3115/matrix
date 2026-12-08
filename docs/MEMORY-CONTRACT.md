@@ -173,7 +173,7 @@ Without `--apply`, `record` is a dry run that prints the same diff.
 
 | Command | Does |
 |---|---|
-| `kb.py init` | create the layout (the first `record --apply` does it too) |
+| `kb.py init` | create the layout (setup runs it at install; the first `record --apply` does it too) |
 | `kb.py record [--apply]` | one write from a JSON spec on stdin (or `--spec F`) |
 | `kb.py reconcile [--apply]` | Z1-Z5 by hand (the indexer runs it before every build) |
 | `kb.py status [--write]` | counts, next ids, the re-check list |

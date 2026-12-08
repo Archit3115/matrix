@@ -681,6 +681,7 @@ python matrix/setup.py <target> [flags]
 | `--no-launcher` | Do not install the `matrix` launcher. |
 | `--launcher-dir DIR` | Where to put the launcher. |
 | `--dry-run` | Print the plan and the diffs, and write nothing. |
+| `--force` | Install even when a parent folder already has Matrix. Without it, setup refuses a subfolder of an install, so one project keeps one knowledge base. |
 
 Exit codes: `0` on success; `1` when a write fails (after rolling back) or the first build fails; `2` when setup
 refuses before writing anything.
