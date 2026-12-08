@@ -120,34 +120,28 @@ If you like, you can certify the [Developer Certificate of Origin](https://devel
 off your commits with `git commit -s`, which adds a `Signed-off-by: Your Name <you@example.com>` line. It is
 welcome but not required, and no check enforces it.
 
-## CI and required checks
+## Checks before merging
 
-Every pull request and every push to `main` runs `.github/workflows/ci.yml`:
+The repository has **no hosted CI** (no GitHub Actions). Every check runs locally, with one command:
 
-| Check name | What it runs |
+```
+python tests/ci_local.py
+```
+
+| Step | What it runs |
 |---|---|
-| `lint` | `python -m compileall` over `matrix/` and `tests/`; `ruff check` with the bug rules in `ruff.toml` (pyflakes, syntax errors, pylint errors, mutable defaults, late-bound loop variables); `node --check` on every `.js` file; every config / ruleset JSON parses. |
-| `test (<os>, py<version>)` | `python tests/smoke.py` on `ubuntu-latest`, `windows-latest` and `macos-latest`, each with Python 3.10, 3.12 and 3.13: nine checks. The smoke test also asserts that Matrix never indexes its own install dir, and exercises the knowledge base (`kb.py`) and the file classes. |
-| `selftest (<os>)` | `python tests/selftest.py` in headless Chrome on Ubuntu and macOS, webgl and nogl modes. |
-| `ci-ok` | Green only when every job above succeeded. **This is the one required check.** |
+| compile | `python -m compileall` over `matrix/` and `tests/`. |
+| ruff | `ruff check` with the bug rules in `ruff.toml` (pyflakes, syntax errors, pylint errors, mutable defaults, late-bound loop variables), when `ruff` is on `PATH` (`pip install ruff==0.14.0`). |
+| node | `node --check` on every `.js` file, when `node` is on `PATH`. |
+| JSON | every config and ruleset JSON parses. |
+| smoke | `python tests/smoke.py`: install, build, query, the knowledge base, file classes, portable installs, and that Matrix never indexes its own install dir. |
+| selftest | `python tests/selftest.py`: the page's own tests in headless Chrome, Chromium or Edge, webgl and nogl modes. |
 
-`ci-ok` is required by the ruleset, so a pull request cannot merge until every job passes on the latest commit, and
-the branch must be up to date with `main`. Run the same gate locally before you push, or when Actions cannot run:
-`python tests/ci_local.py` (ruff and node are used when they are on `PATH`). CodeQL (`.github/workflows/codeql.yml`) also scans the Python and JavaScript
-on every PR, and its findings are reviewed before merge.
+Run it before you open a pull request, and paste its last line (`ci_local: all checks passed`) into the PR. The
+maintainer runs it again before merging. A few timing-sensitive page tests are retried once automatically
+(`layout.spacing` sometimes needs it); if one still fails, rerun it once and say so in the PR.
 
-Things worth knowing:
-
-- Workflows run with a **read-only token and no secrets**, including on PRs from forks. CI never needs a secret, so
-  nothing in your PR should expect one.
-- For first-time contributors, the maintainer approves the workflow run before it starts. This is a GitHub safety
-  setting, not a judgement on your PR.
-- A new push to a PR cancels the CI run that is still going for the previous push.
-- A new push also **dismisses earlier approvals**, and the last push must be approved by someone other than its
-  author. Ask for a re-review after pushing.
-- All review conversations must be resolved before merge.
-- A flaky failure in `selftest` is retried once automatically for a handful of known timing-sensitive tests. If it
-  still fails, say so in the PR rather than re-running it repeatedly.
+Review conversations must be resolved before merge, and `main` only takes squash or rebase merges.
 
 The repository settings and the branch ruleset are documented in [docs/GITHUB-SETUP.md](docs/GITHUB-SETUP.md).
 

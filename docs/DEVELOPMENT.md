@@ -30,7 +30,7 @@ matrix/                       repository root
 ├── tests/
 │   ├── smoke.py              end-to-end: install into a temp folder, build, query
 │   └── selftest.py           headless Chrome: graph.html self-tests in webgl and nogl modes
-├── .github/                  CI, CodeQL, Dependabot, code owners, templates
+├── .github/                  code owners, issue / PR templates, branch ruleset
 └── matrix/                   the product: setup.py copies exactly this folder
     ├── setup.py              installer
     ├── mxconfig.py           config loading
@@ -149,27 +149,21 @@ sequenceDiagram
 
 ---
 
-## The CI pipeline
+## Checks
 
-Every pull request and every push to `main` runs the CI workflow (`.github/workflows/ci.yml`). Separate workflows run
-CodeQL analysis and Dependabot updates. A pull request can merge only when the required checks pass and the code
-owner approves.
+There is no hosted CI. `python tests/ci_local.py` runs every check, and a pull request merges only after it passes
+on the maintainer's machine.
 
 ```mermaid
 flowchart LR
-  trig(["pull request<br/>or push to main"]) --> lint["lint<br/>Python and JS sources"]
-  trig --> matrixjob["test matrix<br/>Windows, macOS, Linux<br/>× supported Python versions<br/>python tests/smoke.py"]
-  trig --> browser["headless browser self-test<br/>python tests/selftest.py<br/>webgl + nogl"]
-  trig --> codeql["CodeQL<br/>codeql.yml"]
-  lint & matrixjob & browser --> gate{"required checks green"}
-  codeql -.->|"reported, not required"| review
-  gate --> review["code-owner review"]
-  review --> merge(["squash merge to main"])
-  dep["Dependabot<br/>GitHub Actions versions"] -.->|"opens PRs"| trig
+  change(["a change"]) --> lint["compile, ruff, node --check,<br/>JSON validity"]
+  lint --> smoke["python tests/smoke.py"]
+  smoke --> browser["python tests/selftest.py<br/>headless browser, webgl + nogl"]
+  browser --> pr["pull request"]
+  pr --> merge(["squash or rebase<br/>merge to main"])
 ```
 
-The exact job names, the OS and Python matrix, and the branch protection rules are defined in `.github/` and
-documented in [GITHUB-SETUP.md](GITHUB-SETUP.md).
+The branch rules are in `.github/rulesets/main-protection.json` and documented in [GITHUB-SETUP.md](GITHUB-SETUP.md).
 
 ---
 

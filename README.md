@@ -4,8 +4,6 @@
 
 **Turn any folder into a knowledge graph you can query from the terminal and fly through in the browser.**
 
-[![CI](https://github.com/Archit3115/matrix/actions/workflows/ci.yml/badge.svg)](https://github.com/Archit3115/matrix/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/Archit3115/matrix/actions/workflows/codeql.yml/badge.svg)](https://github.com/Archit3115/matrix/actions/workflows/codeql.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-111111)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-111111)
 ![stdlib only](https://img.shields.io/badge/python-stdlib%20only-111111)
@@ -365,7 +363,7 @@ Read more in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | [docs/UI-PRINCIPLES.md](docs/UI-PRINCIPLES.md) | The hairline rules and how Matrix bends them: tokens, typography, the universe metaphor, the camera, LOD, motion, accessibility. |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Every config key, with type, default and examples. |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Repo layout, tests and CI, the in-page self-tests, adding an extractor, coding rules. |
-| [docs/GITHUB-SETUP.md](docs/GITHUB-SETUP.md) | How the GitHub repository, branch protection and CI are configured. |
+| [docs/GITHUB-SETUP.md](docs/GITHUB-SETUP.md) | How the GitHub repository and branch protection are configured, and how changes are checked (locally; there is no hosted CI). |
 
 ---
 
