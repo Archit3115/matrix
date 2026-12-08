@@ -251,6 +251,12 @@ def main(argv=None):
         check(len(nodes) > 0 and len(edges) > 0, f"graph.json: {len(nodes)} nodes, {len(edges)} edges")
         ok(f"graph.json has {len(nodes)} nodes and {len(edges)} edges")
 
+        # Matrix never indexes itself: not the install dir, not its output, whatever
+        # spelling the root uses (macOS temp folders sit behind /var -> /private/var).
+        own = sorted({n["file"] for n in nodes if "/.claude/matrix/" in "/" + (n.get("file") or "")})
+        check(not own, f"graph.json indexes Matrix's own install dir: {own[:5]}")
+        ok("the install dir and its output are not indexed")
+
         labels = json.dumps(nodes).lower()
         for want in ("monthly_sales", "sales.orders", "userservice", "architecture"):
             check(want in labels, f"graph.json has no node for {want!r}")

@@ -1,0 +1,12 @@
+# Lint gate for CI (`ruff check`). Matrix itself stays stdlib-only: ruff is a
+# CI / dev tool, never imported. The rule set is the bug-catching core, not style:
+#   F     pyflakes: undefined names, unused imports / variables, bad format strings
+#   E9    syntax and IO errors
+#   PLE   pylint errors (bad super(), return in __init__, invalid all ...)
+#   B006  mutable default arguments      B018  useless expressions
+#   B023  loop variables captured late   B025  duplicate except handlers
+target-version = "py310"
+line-length = 120
+
+[lint]
+select = ["F", "E9", "PLE", "B006", "B018", "B023", "B025"]

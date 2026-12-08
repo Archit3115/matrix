@@ -127,7 +127,11 @@ def discover(cfg, out_dir):
     # The generated wiki lives under a root; without this the graph ingests
     # its own output and the wiki articles become the top god nodes.
     # ignore_paths: whole folders (absolute) kept out the same way.
-    blocked = [norm(p).lower() for p in [out_dir] + cfg["ignore_paths"]]
+    # Both spellings of every blocked folder: a root reached through a symlink
+    # (macOS /var -> /private/var, a linked home) walks paths that never equal
+    # the resolved install dir, and Matrix then indexed its own code.
+    blocked = sorted({norm(q).lower() for p in [out_dir] + cfg["ignore_paths"]
+                      for q in (p, os.path.realpath(p))})
     seen = set()
 
     for root in cfg["roots"]:
@@ -143,7 +147,8 @@ def discover(cfg, out_dir):
                 and not is_link(os.path.join(dirpath, d))
             )
             cur = norm(dirpath).lower()
-            if any(cur == b or cur.startswith(b + "/") for b in blocked):
+            real = norm(os.path.realpath(dirpath)).lower()
+            if any(c == b or c.startswith(b + "/") for b in blocked for c in (cur, real)):
                 dirnames[:] = []
                 continue
             in_data = any(cur == d or cur.startswith(d + "/") for d in data_dirs)

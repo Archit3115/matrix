@@ -126,12 +126,14 @@ Every pull request and every push to `main` runs `.github/workflows/ci.yml`:
 
 | Check name | What it runs |
 |---|---|
-| `lint` | `python -m compileall` over `matrix/` and `tests/`, and `node --check` on every `.js` file. |
-| `test (<os>, py<version>)` | `python tests/smoke.py` on `ubuntu-latest`, `windows-latest` and `macos-latest`, each with Python 3.10, 3.12 and 3.13: nine checks. |
-| `selftest` | `python tests/selftest.py` in headless Chrome on Ubuntu, webgl and nogl modes. |
+| `lint` | `python -m compileall` over `matrix/` and `tests/`; `ruff check` with the bug rules in `ruff.toml` (pyflakes, syntax errors, pylint errors, mutable defaults, late-bound loop variables); `node --check` on every `.js` file; every config / ruleset JSON parses. |
+| `test (<os>, py<version>)` | `python tests/smoke.py` on `ubuntu-latest`, `windows-latest` and `macos-latest`, each with Python 3.10, 3.12 and 3.13: nine checks. The smoke test also asserts that Matrix never indexes its own install dir, and exercises the knowledge base (`kb.py`) and the file classes. |
+| `selftest (<os>)` | `python tests/selftest.py` in headless Chrome on Ubuntu and macOS, webgl and nogl modes. |
+| `ci-ok` | Green only when every job above succeeded. **This is the one required check.** |
 
-All of these are **required**: a pull request cannot merge until each one passes on the latest commit, and the
-branch must be up to date with `main`. CodeQL (`.github/workflows/codeql.yml`) also scans the Python and JavaScript
+`ci-ok` is required by the ruleset, so a pull request cannot merge until every job passes on the latest commit, and
+the branch must be up to date with `main`. Run the same gate locally before you push, or when Actions cannot run:
+`python tests/ci_local.py` (ruff and node are used when they are on `PATH`). CodeQL (`.github/workflows/codeql.yml`) also scans the Python and JavaScript
 on every PR, and its findings are reviewed before merge.
 
 Things worth knowing:

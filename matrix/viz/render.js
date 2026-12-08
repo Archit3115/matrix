@@ -417,6 +417,7 @@
   // (the pivot projects to the safe-rect centre). Any input cancels it. Instant under RM / motion off / hidden / off-tab
   // and before boot (headless --screenshot issues no rAF). Driven by rAF + a timer (virtual time).
   let fly = null, flyRaf = 0, flyTimer = 0, flights = 0, lastBox = null;
+  const FLY_TICK = 34;   // ms: the step timer, and the most one step may advance the flight clock
   const mid = () => { const sr = safeRect(); return [(sr.l + sr.r) / 2, (sr.t + sr.b) / 2]; };
   function vwPath(w0, w1, u1) {   // -> {S, u(s) 0..u1, w(s)}: w = focal distance (proportional to the view width)
     const R = FRHO, R2 = R * R;
@@ -433,7 +434,12 @@
     flyClear();
     const f = fly;
     if (!f) return;
-    const t = f.target(), k = f.instant ? 1 : Math.min(1, (performance.now() - f.t0) / f.dur);
+    // stall guard: a step advances the clock by at most one timer tick (FLY_TICK), so a late first frame or a
+    // stalled one stretches the flight slightly instead of jumping the camera (camera.fly "frame jump")
+    const now = performance.now();
+    if (!f.instant && f.last != null && now - f.last > FLY_TICK) f.t0 += now - f.last - FLY_TICK;
+    f.last = now;
+    const t = f.target(), k = f.instant ? 1 : Math.min(1, (now - f.t0) / f.dur);
     if (!t || !isFinite(t.x) || !isFinite(t.y)) { fly = null; MX.status(); return; }
     const e = k < 1 ? EASE3(k) : 1, s = e * f.P.S, q = k < 1 && f.u1 > 0 ? Math.min(1, f.P.u(s) / f.u1) : k < 1 ? 0 : 1, T = [0, 0, 0], p = [t.x, t.y, t.z || 0];
     for (let c = 0; c < 3; c++) T[c] = f.T0[c] + (p[c] - f.T0[c]) * q;
@@ -441,7 +447,7 @@
     setTarget(T);
     f.e = e; f.q = q;
     requestDraw();
-    if (k < 1 || (U.tween < 1 && !f.instant)) { flyRaf = requestAnimationFrame(flyStep); flyTimer = setTimeout(flyStep, 34); return; }
+    if (k < 1 || (U.tween < 1 && !f.instant)) { flyRaf = requestAnimationFrame(flyStep); flyTimer = setTimeout(flyStep, FLY_TICK); return; }
     fly = null;
     MX.status();
     if (f.done) f.done();
@@ -1589,11 +1595,13 @@
       if (L.length < 8) fail("only " + L.length + " samples (dur " + fl.dur.toFixed(0) + " ms, path S " + fl.S.toFixed(3) + ")");
       let tv = 0, tu = 0, mv = 0, mu = 0, peak = -Infinity;
       for (let j = 1; j < L.length; j++) {
-        const dl = Math.abs(L[j][0] - L[j - 1][0]), du = Math.hypot(...L[j][1].map((v, k) => v - L[j - 1][1][k]));
+        // pan as the eye sees it: world step / focal distance (the van Wijk metric), not raw world units: a wide view
+        // pans far in world units for a small on-screen move
+        const dl = Math.abs(L[j][0] - L[j - 1][0]), du = Math.hypot(...L[j][1].map((v, k) => v - L[j - 1][1][k])) / Math.exp((L[j][0] + L[j - 1][0]) / 2);
         tv += dl; tu += du; mv = Math.max(mv, dl); mu = Math.max(mu, du); peak = Math.max(peak, L[j][0]);
         if (L[j][2] < L[j - 1][2] - 1e-9 || L[j][3] < L[j - 1][3] - 1e-9) fail("easing not monotone at sample " + j);
       }
-      if (mv > 0.25 * tv + 0.02 || mu > 0.25 * tu + 1e-6) fail("frame jump: log D " + mv.toFixed(3) + " of " + tv.toFixed(3) + ", pivot " + mu.toFixed(1) + " of " + tu.toFixed(1));
+      if (mv > 0.25 * tv + 0.02 || mu > 0.25 * tu + 1e-6) fail("frame jump: log D " + mv.toFixed(3) + " of " + tv.toFixed(3) + ", pivot " + mu.toFixed(3) + " of " + tu.toFixed(3) + " view widths");
       const u1 = Math.hypot(...L[0][1].map((v, k) => v - L[L.length - 1][1][k])), D1 = Math.exp(L[L.length - 1][0]);
       if (u1 > 4 * Math.max(D0, D1) && !(peak > Math.log(Math.max(D0, D1)) + 0.05)) fail("long jump did not pull back (u " + u1.toFixed(0) + ", D " + D0.toFixed(0) + " -> " + D1.toFixed(0) + ")");
       camera.centerOn(i0, 1); camera.flyBody(i1);   // any input cancels
