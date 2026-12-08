@@ -278,6 +278,24 @@ def main(argv=None):
         check(not os.path.exists(os.path.join(sub, ".claude")), "--dry-run wrote into the subfolder")
         ok("setup.py refuses a subfolder of an install (writes nothing); --force allows it")
 
+        other = os.path.join(base, "other-tool")
+        os.makedirs(other)
+        with open(os.path.join(other, "tool.py"), "w", encoding="utf-8") as fh:
+            fh.write("# someone else's code\n")
+        with open(os.path.join(other, "notes.md"), "w", encoding="utf-8") as fh:
+            fh.write("### [MEASURED] OTH-ER-001 - not ours\n")
+        cfg_other = os.path.join(base, "cfg-other.json")
+        with open(cfg_other, "w", encoding="utf-8") as fh:
+            json.dump({"roots": [target], "kb": other}, fh)
+        p = subprocess.run([sys.executable, os.path.join(mx, "kb.py"), "--config", cfg_other, "init"],
+                           env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        run([os.path.join(mx, "kb.py"), "--config", cfg_other, "reconcile", "--apply"], env)
+        check(p.returncode == 2 and "not a Matrix knowledge base" in p.stderr
+              and sorted(os.listdir(other)) == ["notes.md", "tool.py"],
+              f"kb.py init in another tool's folder: exit {p.returncode}, {sorted(os.listdir(other))}"
+              f"\n{p.stderr}")
+        ok("kb.py never moves into (or reconciles) a folder that is not a Matrix knowledge base")
+
         labels = json.dumps(nodes).lower()
         for want in ("monthly_sales", "sales.orders", "userservice", "architecture"):
             check(want in labels, f"graph.json has no node for {want!r}")

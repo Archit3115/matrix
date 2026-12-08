@@ -436,7 +436,27 @@ def save_meta(kb):
     os.replace(tmp, kb.meta_path)
 
 
+# what a knowledge base folder may hold before it has .kb.json (an older layout)
+KB_ENTRIES = {"README.md", "log.md", "STATUS.md", "claims", ".kb_backups"}
+
+
+def foreign_entries(kb):
+    """Entries that make kb.root someone else's folder: [] when it is (or can become)
+    a Matrix knowledge base - missing, has .kb.json, or holds only KB files."""
+    if not os.path.isdir(kb.root) or os.path.exists(kb.meta_path):
+        return []
+    return sorted(e for e in os.listdir(kb.root)
+                  if e not in KB_ENTRIES and e not in (".DS_Store", "Thumbs.db"))
+
+
 def init(kb):
+    # never move into a folder that is not a knowledge base (another tool's .claude/kb):
+    # a folder with other content and no .kb.json is refused, and nothing is written
+    foreign = foreign_entries(kb)
+    if foreign:
+        raise Refused(f"{kb.root} already holds other files ({', '.join(foreign[:5])}"
+                      f"{', ...' if len(foreign) > 5 else ''}) and is not a Matrix knowledge "
+                      f'base; set "kb" in config.json to another folder (or false)')
     made = []
     for rel, text in (("README.md", README), ("log.md", LOG_HEAD), (LEDGER, LEDGER_HEAD),
                       (DEFAULT_FILE, "# Findings\n\nClaims with no better subject file.\n")):
@@ -455,7 +475,7 @@ def record(cfg, spec, apply=False, quiet=False, origin=None):
     """One write. spec = {"log": str, "ops": [op, ...]}. Returns the report text."""
     kb = KB(cfg)
     origin = origin or "agent"
-    if not os.path.isdir(kb.root) and apply:
+    if apply and not os.path.exists(kb.meta_path):
         init(kb)
     if not (spec.get("log") or "").strip():
         raise Refused("every write needs a log line (\"log\")")
@@ -488,7 +508,7 @@ def reconcile(cfg, apply=True, quiet=True):
     4. a live claim with no fingerprint yet -> fingerprint its cited files now
     Returns a list of one-line actions (empty when nothing changed)."""
     kb = KB(cfg)
-    if not os.path.isdir(kb.root):
+    if not os.path.isdir(kb.root) or foreign_entries(kb):   # not ours: never touch it
         return []
     w = Write(kb, "matrix reconcile")
     acts = []
