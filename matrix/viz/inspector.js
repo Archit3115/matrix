@@ -351,7 +351,7 @@
   function nodeHtml(i) {
     const m = g.meta.get(i) || {}, f = g.file[i], c = g.comm[i], F = S.facets;
     // header: type dot + type · group kicker, the name, the path (middle-truncated), then tier / flag chips
-    let h = "<div class='ins-k'><span class='swatch--dot' data-group='" + (g.group[i] & 3) + "' aria-hidden='true'></span>" +
+    let h = "<div class='ins-k'><span class='swatch--dot' data-group='" + MX.gi(g.group[i]) + "' aria-hidden='true'></span>" +
       "<span class='badge'>" + esc(typeName(i)) + "</span><span class='ins-sep' aria-hidden='true'>·</span><span class='badge'>" +
       esc(D.groups[g.group[i]]) + "</span></div><h2 id='panel-title'>" + esc(g.label[i]) + "</h2>";
     if (f) {

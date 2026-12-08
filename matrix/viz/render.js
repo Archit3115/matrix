@@ -58,7 +58,7 @@
   let ptrDown = () => false, posVer = 0, projKey = "", EXT = 1, lastInput = -Infinity, spun = 0, lastSpin = 0, spinNow = false, interacted = !!(CAMK || CAM3);
   const TH = [0.15, 0.15, 0.5, 1.6];  // band thresholds, re-derived from MX.universe.bandFor
   const SX = new Float32Array(N), SY = new Float32Array(N), SK = new Float32Array(N), RR = new Float32Array(N);  // SK: D / depth, 0 = hidden / behind
-  const ORD = new Int32Array(Math.max(N, 2 * M + 6)), KEYS = new Int32Array(128);
+  const ORD = new Int32Array(Math.max(N, 2 * M + 6)), KEYS = new Int32Array(Math.max(128, 6 * MX.NG + 2));
   const F = {rz: RZ, minR: MINR_GL, nearFade: NEAR, lineNear: LNEAR, texOff: [0, 0, 1, 1], time: 0, dim: 0.75};
   const SU = {band: 0, cam: {x: 0, y: 0, scale: 1, W: 1, H: 1, sx: SX, sy: SY, sk: SK, pj: null}};
   Object.assign(P, {lastSegs: 0, lastLabels: [], cmbOn: false});
@@ -713,7 +713,7 @@
     if (GN.length !== 3 * nG) GN = new Float32Array(3 * nG);
     for (let i = 0; i < N; i++) if (nv[i]) gv[U.galaxyOf(i)]++;
     U.galaxies.forEach((G, k) => {
-      const c = U.centerOf("galaxy", k), R = U.radiusOf("galaxy", k), gi = G.cluster & 3, c0 = q["gasG" + gi] || q["g" + gi], c1 = q["gasB" + gi] || c0;
+      const c = U.centerOf("galaxy", k), R = U.radiusOf("galaxy", k), gi = MX.gi(G.cluster), c0 = q["gasG" + gi] || q["g" + gi], c1 = q["gasB" + gi] || c0;
       if (!gv[k] || !c || !(R > 0) || !c0) return;
       const h = hash01(k), a0 = sa[0], z0 = U.planeZ(k, c[0], c[1]);
       const nx = -(U.planeZ(k, c[0] + 1, c[1]) - z0), ny = -(U.planeZ(k, c[0], c[1] + 1) - z0), nl = Math.hypot(nx, ny, 1);   // disc normal
@@ -727,7 +727,7 @@
     });
     for (let y = 0; y < U.systems.length; y++) if (nv[U.systems[y].sun]) gs[U.galaxyOf(U.systems[y].sun)]++;
     for (let y = 0; y < U.systems.length; y++) {
-      const sun = U.systems[y].sun, k = U.galaxyOf(sun), c = q["gasG" + (g.group[sun] & 3)] || q.corona;
+      const sun = U.systems[y].sun, k = U.galaxyOf(sun), c = q["gasG" + MX.gi(g.group[sun])] || q.corona;
       if (!nv[sun] || !c) continue;
       const a = sa[2] / Math.sqrt(Math.max(1, gs[k] / HALO_N));
       list.push({body: sun, gal: k, size: RAD[sun] * HALO_R, color: c.slice(0, 3), alpha: a, a0: a, kind: "glow"});
@@ -877,15 +877,16 @@
       if (rr < floorR) rr = small ? floorR : -MINR;  // sign marks "tiny" (small graphs: the floor is a real mark)
       RR[i] = gone || !(SK[i] > 0) || x < -4 - Math.abs(rr) || y < -4 - Math.abs(rr) || x > W + 4 + Math.abs(rr) || y > H + 4 + Math.abs(rr) ? 0 : rr;
     }
-    const keyP = j => { const i = IX[j], f = Pt[j * PS + 7], gp = g.group[i] & 3; return !RR[i] ? 20 : f & 1 ? 16 + gp : gp + (f & 2 ? 4 : 0) + (RR[i] < 0 ? 8 : 0); };
-    bucket(r.nPts, keyP, 21);
+    // key = mark class x NG + colour slot; class 0 plain, 1 dim, 2 tiny, 3 tiny + dim, 4 lifted, 5 = off screen
+    const NG = MX.NG, keyP = j => { const i = IX[j], f = Pt[j * PS + 7], gp = MX.gi(g.group[i]); return !RR[i] ? 5 * NG : f & 1 ? 4 * NG + gp : gp + ((f & 2 ? 1 : 0) + (RR[i] < 0 ? 2 : 0)) * NG; };
+    bucket(r.nPts, keyP, 5 * NG + 1);
     // hairline marks (= gl.js FS_PT): < BODY[3] + .75 px solid points; larger = dim interior + 1 px rim, all in the
     // group ink mixed BODY[2] toward --accent-stroke (as the shader); a sun adds a centre pip in the pure group ink
     // (>= 2 px, so its centre pixel is the group ink, 14a)
     const bk = BODY[dark ? 0 : 1], solid = bk[3] + 0.75, as = q.accentStroke || [0, 0, 0];
     const mixed = k => { const c = q["g" + k] || as; return "rgb(" + [0, 1, 2].map(j => Math.round(255 * (c[j] + (as[j] - c[j]) * bk[2]))) + ")"; };
-    for (let k = 0; k < 20; k++) {
-      const a0 = KEYS[k], a1 = KEYS[k + 1];
+    for (let k = 0; k < 5 * NG; k++) {
+      const a0 = KEYS[k], a1 = KEYS[k + 1], mk = Math.floor(k / NG), gk = k % NG;
       if (a1 <= a0) continue;
       const pt = new Path2D(), ring = new Path2D(), pp = new Path2D();
       let np = 0, nq = 0, ns = 0;
@@ -898,11 +899,11 @@
           if (ROLE[i] === 0) { const pr = Math.min(2.5, Math.max(1.4, 0.2 * rr)); pp.moveTo(x + pr, y); pp.arc(x, y, pr, 0, TAU); ns++; }   // = gl.js dot
         }
       }
-      const ka = k < 16 && k & 4 ? 0.25 : k >= 8 && k < 16 ? TINY_A : 1, bi = bk[0];
-      c.fillStyle = c.strokeStyle = forced ? C["g" + (k & 3)] : mixed(k & 3); c.lineWidth = 1;
+      const ka = mk < 4 && mk & 1 ? 0.25 : mk === 2 || mk === 3 ? TINY_A : 1, bi = bk[0];
+      c.fillStyle = c.strokeStyle = forced ? C["g" + gk] : mixed(gk); c.lineWidth = 1;
       if (np) { c.globalAlpha = ka; c.fill(pt); }
       if (nq) { c.globalAlpha = ka * bi; c.fill(ring); c.globalAlpha = ka * bk[1]; c.stroke(ring); }
-      if (ns) { c.globalAlpha = ka; c.fillStyle = C["g" + (k & 3)]; c.fill(pp); }
+      if (ns) { c.globalAlpha = ka; c.fillStyle = C["g" + gk]; c.fill(pp); }
     }
     c.globalAlpha = 1;
   }
@@ -1034,7 +1035,7 @@
   // crisp 1 px ring at max(SEL[0] r, r + 3) (WebGL: the shader's flag-8 ring on the selection; drawn here for the hover
   // and on Canvas2D), a faint dashed guide at max(SEL[1] r, r + 8). Hover: w = .5. r = the drawn (lifted) radius.
   function mark(i, w, C) {
-    const x = SX[i], y = SY[i], r = bodyRp(i) * 1.25, q = S.theme.rgba || {}, ac = q.accentStroke || [0.5, 0.5, 0.5], ink = q["g" + (g.group[i] & 3)] || ac;
+    const x = SX[i], y = SY[i], r = bodyRp(i) * 1.25, q = S.theme.rgba || {}, ac = q.accentStroke || [0.5, 0.5, 0.5], ink = q["g" + MX.gi(g.group[i])] || ac;
     if (faded(r) || x < -4 * r || y < -4 * r || x > W + 4 * r || y > H + 4 * r) return;
     if (!S.theme.forced) {
       const R = Math.min(Math.max(SEL[2] * r, r + 16), r + HALO_CAP), a = HALO_A[dark ? 0 : 1] * w, rgb = [0, 1, 2].map(j => Math.round(255 * (ink[j] + (ac[j] - ink[j]) * HALO_MIX))).join(",");
@@ -1416,7 +1417,7 @@
         let foreign = false;
         for (let j = 0; j < N && !foreign; j++) if (j !== i && S.nodeVisible[j] && RR[j] && g.group[j] !== grp && Math.hypot(SX[j] - x, SY[j] - y) <= Math.abs(RR[j]) + 1) foreign = true;
         if (foreign) { why[2]++; continue; }
-        const px = bctx.getImageData(Math.round(x), Math.round(y), 1, 1).data, want = ink["g" + grp];
+        const px = bctx.getImageData(Math.round(x), Math.round(y), 1, 1).data, want = ink["g" + MX.gi(grp)];
         n++;
         for (let c = 0; c < 3; c++) if (Math.abs(px[c] - want[c] * 255) > 40) { bad.push(view + " " + g.id[i] + " g" + grp + " px " + Array.from(px).slice(0, 3) + " want " + want.slice(0, 3).map(v => Math.round(v * 255))); break; }
       }

@@ -289,6 +289,48 @@ def main(argv=None):
         run([query, "explain", "UserService"], env)
         ok("query.py explain UserService")
 
+        classes = {n.get("cls") for n in nodes}
+        check(None not in classes and {"python", "sql", "docs"} <= classes,
+              f"graph.json node classes (taxonomy.py): {sorted(map(str, classes))}")
+        ok(f"every node has a file class ({len(classes)} classes: {', '.join(sorted(classes))})")
+
+        kbpy = os.path.join(mx, "kb.py")
+        indexer = os.path.join(mx, "indexer.py")
+
+        def record(spec):
+            p = subprocess.run([sys.executable, kbpy, "record", "--apply"], env=env, input=json.dumps(spec),
+                               capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+            return p.returncode, p.stdout + p.stderr
+
+        code, outp = record({"log": "smoke: two claims", "ops": [
+            {"op": "claim", "file": "claims/models.md", "tier": "SOURCE", "title": "Order applies discounts via round_total",
+             "evidence": "`app/models.py:14` - apply_discount calls round_total", "touches": ["Order"]},
+            {"op": "claim", "tier": "INFERRED", "title": "the README describes the architecture page",
+             "falsified_by": "README without a link to architecture", "evidence": "`README.md`"}]})
+        check(code == 0 and "KB WRITE-BACK (applied)" in outp, f"kb.py record:\n{outp}")
+        ids = re.findall(r"([A-Z]{2,4}-KB-\d{4}) \[", outp)
+        check(len(ids) == 2, f"kb.py record ids: {ids}\n{outp}")
+        code, outp = record({"log": "smoke: twin", "ops": [
+            {"op": "claim", "tier": "INFERRED", "title": "The README describes the architecture page.", "falsified_by": "x"}]})
+        check(code != 0 and "twin" in outp, f"kb.py accepted a twin claim:\n{outp}")
+        code, outp = record({"log": "smoke: supersede", "ops": [
+            {"op": "claim", "file": "claims/models.md", "tier": "SOURCE", "title": "Order.apply_discount rounds the discounted total",
+             "evidence": "`app/models.py:14`", "supersedes": [ids[0]]}]})
+        check(code == 0 and f"{ids[0]} -> RETRACTED" in outp, f"kb.py supersede:\n{outp}")
+        ok("kb.py records claims, refuses a twin, retracts what a new claim supersedes")
+
+        with open(os.path.join(target, "README.md"), "a", encoding="utf-8") as fh:
+            fh.write("\nChanged after the claim was recorded.\n")
+        built = run([indexer, "--quiet"], env)
+        check("stale" in built and ids[1] in built, f"indexer did not flag {ids[1]} stale:\n{built}")
+        with open(os.path.join(out_dir, "graph.json"), encoding="utf-8") as fh:
+            g2 = {n["id"]: n for n in json.load(fh)["nodes"]}
+        check(g2.get("claim:" + ids[0], {}).get("tier") == "RETRACTED" and g2.get("claim:" + ids[1]),
+              f"graph claims: {[(k, v.get('tier')) for k, v in g2.items() if k.startswith('claim:')]}")
+        again = run([kbpy, "reconcile", "--apply", "--quiet"], env)
+        check("nothing to reconcile" in again, f"reconcile is not idempotent:\n{again}")
+        ok("indexer reconciles the KB (stale flag), claims reach the graph with their tiers")
+
         listing = run([os.path.join(mx, "scopes.py"), "list"], env)
         reg = os.path.join(env["MATRIX_HOME"], "scopes.json")
         check(os.path.isfile(reg), f"no registry at {reg}")

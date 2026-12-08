@@ -7,13 +7,14 @@
   // (world), view.near. Billboards are offset in CSS px after projection; radii scale by D / depth (perspective).
   // Points: Float32Array, PSTRIDE floats each = x, y, radius(world), glow, r, g, b, flags, z
   //   flags bits: 1 lift (1.25x + glow), 2 dim, 4 sun (centre pip + corona), 8 ring (accent).
-  // Lines: Float32Array, LSTRIDE floats per segment = x0, y0, x1, y1, r, g, b, a, z0, z1; a > .5 = emphasis
+  // Lines: Float32Array, LSTRIDE floats per segment = x0, y0, x1, y1, r, g, b, a, z0, z1, seed; a > .5 = emphasis;
+  // seed = stable LOD lot in [0, 1) (scene.js: hashed from the edge id), drawn when seed <= lineKeep
   //   (never LOD-dropped); flow runs 0 -> 1 with a per-edge phase hashed from the endpoints. Clipped at the near plane.
   // Sprites: Float32Array, SSTRIDE floats each = x, y, z, size(world radius), r, g, b, a, kind (0 glow | 1 wash), rot;
   //   procedural soft-falloff atlas, depth-tested, no depth write, additive (or premultiplied over, caller sorts).
   // Draw order: clear -> density field (CMB) -> texture quad -> [depth on] point-core depth prepass -> sprites -> lines
   //   -> points. Depth: cores occlude what is behind them; halos, lines and sprites never write depth.
-  const PSTRIDE = 9, LSTRIDE = 10, SSTRIDE = 10, STILE = 64, SKINDS = 2;
+  const PSTRIDE = 9, LSTRIDE = 11, SSTRIDE = 10, STILE = 64, SKINDS = 2;
   const PRE = "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n";
   // Q: world -> clip; O: + CSS px offset (y down) at that depth; fg: 0..1 fog by depth (VW = D, near, fog0, fog1 x D)
   const PROJ = "uniform vec2 R;uniform vec3 C;uniform mat4 MV;uniform vec4 VW;" +
@@ -59,11 +60,11 @@
   // screen length .15 -> .8 min(W, H)), 2 path 1.6 px / .95 s.
   // 3D: both ends projected, the one behind the near plane slid along the segment to it; width / dash / length in px.
   const VS_LN = PROJ +
-    "attribute vec2 c;attribute vec4 p;attribute vec4 k;attribute vec2 z;uniform float LR,LW,LC,A,KP;uniform vec2 FG,NL;varying vec4 q;varying float d,y,h,m;" +
+    "attribute vec2 c;attribute vec4 p;attribute vec4 k;attribute vec3 z;uniform float LR,LW,LC,A,KP;uniform vec2 FG,NL;varying vec4 q;varying float d,y,h,m;" +
     "void main(){vec4 P0=Q(vec3(p.xy,z.x)),P1=Q(vec3(p.zw,z.y));float n=VW.y,bk=(P0.w<n&&P1.w<n)?1.:0.,nf=smoothstep(NL.x*VW.x,NL.y*VW.x,min(P0.w,P1.w));" +
     "if(P0.w<n)P0=mix(P0,P1,(n-P0.w)/(P1.w-P0.w));else if(P1.w<n)P1=mix(P1,P0,(n-P1.w)/(P0.w-P1.w));" +
     "vec2 v=(P1.xy/P1.w-P0.xy/P0.w)*R*.5;float L=length(v),x=c.x*.5+.5,o=k.a>.5?1.:0.," +
-    "r=fract(sin(dot(p,vec4(12.9898,78.233,37.719,4.581)))*43758.5453),e=o>0.?1.:KP,u=(k.a-.6)/.04,j=floor(u+.5),t=floor(j/3.+.01);" +
+    "r=z.z,e=o>0.?1.:KP,u=(k.a-.6)/.04,j=floor(u+.5),t=floor(j/3.+.01);" +
     "h=o<1.?(LW>1.?LW*.5+.5:.5):t>1.?1.3:t>0.?.5:1.05;m=o*(j-3.*t);" +
     "q=vec4(k.rgb,(o<1.?k.a*min(LR/max(L,1.),1.):clamp((u-j+.45)/.9,0.,1.)*(t>1.?.95:(t>0.?.4:.62)*(1.-.6*smoothstep(.15,.8,L/min(R.x,R.y)))))*A*min(LW,1.)/e" +
     "*(1.-(1.-o)*FG.x*fg(mix(P0.w,P1.w,x)))*nf);" +
@@ -400,7 +401,7 @@
       if (lA > 0 && lns.n) {
         const LB = LSTRIDE * 4;
         u = use(pr.ln); view(u);
-        attr(0, qb, 2, 0, 0, 0); attr(1, lb, 4, LB, 0, 1); attr(2, lb, 4, LB, 16, 1); attr(3, lb, 2, LB, 32, 1);
+        attr(0, qb, 2, 0, 0, 0); attr(1, lb, 4, LB, 0, 1); attr(2, lb, 4, LB, 16, 1); attr(3, lb, 3, LB, 32, 1);
         gl.uniform2f(u.FG, fo ? num(fo[2], 0.6) : 0.6, 0);
         const nl = f.lineNear; gl.uniform2f(u.NL, nl ? nl[0] : -2, nl ? nl[1] : -1);
         f1(u.A, lA); f1(u.LR, f.lenRef, 1e9); f1(u.T, t);

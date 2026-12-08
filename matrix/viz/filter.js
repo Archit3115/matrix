@@ -227,10 +227,13 @@
         "'></span><span class='tl' title='" + esc(PROV_TIP[k] || "") + "'>" + esc(p.toLowerCase()) + "</span>", "trow")).join("") +
       "</div><div class='meta'>dash visible when zoomed in</div>", true);
     if (fg) fg.innerHTML = sec("type", "Type",
-      D.groups.map((name, j) => "<div class='tgroup' style='--type-acc:var(--g" + (j & 3) + ")'>" +
+      // one block per file class that has nodes (taxonomy.py); a class-qualified type ("function · Python") shows
+      // its bare name under the class header
+      D.groups.map((name, j) => groupTypes[j].length ? "<div class='tgroup' style='--type-acc:var(--g" + MX.gi(j) + ")'>" +
         chip("group", j, "<span class='tdot'></span><span class='tl'>" + esc(name) + "</span>", "tg-head") +
-        "<div class='tgrid'>" + groupTypes[j].map(k => chip("type", k, "<span class='tdot'></span><span class='tl'>" + esc(D.types[k]) + "</span>", "trow")).join("") +
-        "</div></div>").join(""), true);
+        "<div class='tgrid'>" + groupTypes[j].map(k => chip("type", k, "<span class='tdot'></span><span class='tl' title='" + esc(D.types[k]) + "'>" +
+          esc(D.types[k].split(" \u00b7 ")[0]) + "</span>", "trow")).join("") +
+        "</div></div>" : "").join(""), true);
     if (fr) fr.innerHTML = sec("rel", "Relationship", "<div class='tgrid'>" +
       D.rels.map((r, k) => chip("rel", k, "<span class='tl'>" + esc(r.toLowerCase()) + "</span>", "trow")).join("") + "</div>", false);
     if (fc) {

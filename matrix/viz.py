@@ -21,23 +21,32 @@ from collections import Counter
 from pathlib import Path
 
 import mxconfig
+import taxonomy
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# The 15 node types fold into three groups plus a muted Other.
-#
-# A node-link diagram is an all-pairs form: any two nodes can end up adjacent,
-# so the documented palette's all-pairs cap of three categorical slots applies.
-# Fifteen hues would fail it, and would be unreadable regardless. The exact type
-# is never lost -- it is in the inspector, the legend, and the table view.
-GROUPS = [
-    ("Code", ["function", "class", "file", "module", "notebook"]),
-    ("Data", ["table", "view", "procedure", "dataset", "pipeline",
-              "linkedservice", "trigger", "dataflow"]),
-    ("Knowledge", ["memory", "doc", "concept", "claim", "url"]),
-]
-GROUP_OF = {t: i for i, (_name, types) in enumerate(GROUPS) for t in types}
-OTHER = len(GROUPS)
+# Clusters = file classes (taxonomy.py): what each file *is* -- Python, Tests,
+# Infrastructure, Config, Docs, Findings ... -- one colour slot per class, both
+# themes. A node type (function, class, concept ...) is a galaxy inside its class;
+# in the page payload it is qualified by the class ("function \u00b7 Python"), as
+# combine.py qualifies by universe, so every galaxy belongs to one cluster.
+GROUPS = [(label, []) for _key, label in taxonomy.CLASSES[:-1]]
+OTHER = taxonomy.OTHER
+SEP = " \u00b7 "
+
+
+def node_group(n):
+    """Cluster index of a node: combine.py's universe group, else its class."""
+    if "group" in n:
+        return n["group"]
+    return taxonomy.index(n.get("cls") or taxonomy.classify(n["type"], n.get("file")))
+
+
+def node_type(n):
+    """Payload type: qualified by class unless combine.py already qualified it."""
+    if "group" in n:
+        return n["type"]
+    return n["type"] + SEP + taxonomy.LABELS[taxonomy.KEYS[node_group(n)]]
 
 
 def load(graph=None, config=None):
@@ -51,7 +60,7 @@ def build_payload(data, cfg=None):
     nodes, edges = data["nodes"], data["edges"]
     index = {n["id"]: i for i, n in enumerate(nodes)}
 
-    types = sorted({n["type"] for n in nodes})
+    types = sorted({node_type(n) for n in nodes})
     type_idx = {t: i for i, t in enumerate(types)}
     comms = sorted({n["community"] for n in nodes if n.get("community")})
     comm_idx = {c: i for i, c in enumerate(comms)}
@@ -62,12 +71,12 @@ def build_payload(data, cfg=None):
 
     packed_nodes = [[
         n["label"],
-        type_idx[n["type"]],
+        type_idx[node_type(n)],
         n.get("degree", 0),
         comm_idx.get(n.get("community"), -1),
         n.get("file") or "",
         n.get("line") or 0,
-        n.get("group", GROUP_OF.get(n["type"], OTHER)),   # combine.py sets group per universe
+        node_group(n),   # combine.py sets group per universe; else the file class
         n["id"],
     ] for n in nodes]
 
@@ -93,7 +102,8 @@ def build_payload(data, cfg=None):
         "rels": rels,
         "provs": provs,
         "groups": [g[0] for g in GROUPS] + ["Other"],
-        "groupTypes": [g[1] for g in GROUPS],
+        "groupTypes": [sorted({node_type(n) for n in nodes if node_group(n) == j})
+                       for j in range(len(GROUPS))],
         "roots": {r["label"]: r["path"] for r in (cfg or {}).get("roots", [])},
         "nodes": packed_nodes,
         "meta": meta,
@@ -126,10 +136,10 @@ def build_universe(data):
         adj[a][b] += 1
         adj[b][a] += 1
     deg = [len(x) for x in adj]
-    cl = [x.get("group", GROUP_OF.get(x["type"], OTHER)) for x in nodes]
+    cl = [node_group(x) for x in nodes]
     gal = {}
     for i, x in enumerate(nodes):
-        gal.setdefault((cl[i], x["type"]), []).append(i)
+        gal.setdefault((cl[i], node_type(x)), []).append(i)
 
     def bind(i, sunset, by_nbr):
         direct = {s: c for s, c in adj[i].items() if s in sunset}
@@ -174,7 +184,7 @@ def build_universe(data):
             s = owner[i] = bind(i, aset, by_nbr)
             if s is not None:
                 members[s] += 1
-    order = sorted(members, key=lambda s: (cl[s], nodes[s]["type"], -deg[s], ids[s]))
+    order = sorted(members, key=lambda s: (cl[s], node_type(nodes[s]), -deg[s], ids[s]))
     sidx = {s: k for k, s in enumerate(order)}
     return {"v": 1, "minDeg": SUN_MIN_DEG,
             "clusters": [g[0] for g in GROUPS] + ["Other"],
@@ -262,7 +272,7 @@ def assemble(blob, title="Matrix", pre_js=""):
         at = html.rfind("<script", 0, html.index("//__JS__"))
         html = html[:at] + pre_js + html[at:]
     ensure_stubs()
-    css = "".join(mark(f) for f in CSS_FILES)
+    css = "".join(mark(f) for f in CSS_FILES) + taxonomy.palette_css()
     js = "".join(mark(f) for f in JS_FILES)
     for src in (css, js):
         assert not any(t in src.lower() for t in ("__payload__", "</script", "</style", "<!--")), "bad source"

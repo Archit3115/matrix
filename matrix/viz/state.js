@@ -15,6 +15,10 @@
   console.error = function () { errors.push(fmtErr(arguments)); nativeError.apply(console, arguments); MX.status(); };
 
   const MX = window.MX = {errors, warnings, statusExt: {}};   // statusExt: module-owned mxstatus keys
+  // colour slots: one per file class (taxonomy.py writes --g-count and --g0.. into the page CSS). gi(k) maps a
+  // cluster / group index onto a slot, so a combined page with more universes than slots wraps instead of going black.
+  MX.NG = Math.max(4, parseInt(getComputedStyle(document.documentElement).getPropertyValue("--g-count"), 10) || 4);
+  MX.gi = k => { const n = MX.NG; k = k | 0; return ((k % n) + n) % n; };
 
   // ---- bus ---------------------------------------------------------------
   const handlers = Object.create(null);

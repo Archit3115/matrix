@@ -124,9 +124,36 @@ parsers. No model is called and nothing leaves the machine.
 | `.yml` `.yaml` | A config node, declared resources, and the notebook or file paths it references. |
 | `.json` | Azure Data Factory / Synapse artifacts (pipelines, datasets, linked services, triggers, data flows). Off by default; see `adf_json`. |
 | Data and binary files | One `dataset` node each, for the extensions in `data_exts` and for any file larger than `max_file_bytes`. |
+| Everything else | One `file` node each, unread, hung on `folder` nodes (`IN_FOLDER`), so a Dockerfile, a `.ts` file or a font still shows up in its class. Off with `all_files: false`. |
 
-Other file types are skipped for now. Adding a new language takes one function; see
+Adding a parser for a new language takes one function; see
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#adding-a-file-extractor).
+
+### File classes
+
+Every node gets a **class**: what its file *is*, decided from the node type and the path without reading the file
+(`matrix/taxonomy.py`). There are 29, each with its own colour in both themes, and each is a cluster in the universe:
+
+Python, JavaScript, TypeScript, Java / Kotlin / Scala, Go, Rust, C / C++, .NET, Ruby / PHP / R / Lua, Shell,
+Notebooks, Tests, Web UI, SQL & schema, Pipelines, Config, Infrastructure, Build & deps, Tabular data, Office & PDF,
+Images & media, Archives & binaries, Docs, Specs & design, Findings, Memory, References, Folders, Other.
+
+Tests are recognised by name and folder (`test_*.py`, `*.spec.ts`, `tests/`), Infrastructure by name and folder
+(`Dockerfile`, `.tf`, `.github/`, `k8s/`), Build & deps by name (`package.json`, `pyproject.toml`,
+`requirements*.txt`), Specs & design by folder or name (`adr/`, `*-spec.md`, `architecture.md`). The list is static,
+so a file lands in the same class on every machine and colours never shuffle; the colour of a slot is picked by
+greedy farthest-point selection in OKLab, so no two classes look alike. `graph.json` carries the class as `cls`.
+
+### Knowledge base: the memory contract
+
+The graph knows what the files say. The knowledge base (`matrix/kb.py`, default `<target>/.claude/kb`) keeps what
+the agent **found out**: claims with a tier (`MEASURED`, `SOURCE`, `INFERRED`, `EXTERNAL`) and a citation, recorded in
+the turn they are found without anyone asking, and retracted (never deleted) when they stop being true. Every write
+prints its diff, checks its guards (tier, evidence, no twin, no dropped id), backs the files up, writes all or
+nothing, appends a log line and regenerates `STATUS.md`. Before every build the indexer reconciles the KB:
+superseded claims and claims whose cited file is gone are retracted with a ledger entry, and claims whose cited file
+changed are flagged STALE for a re-check. The rules, with ids, are in
+[docs/MEMORY-CONTRACT.md](docs/MEMORY-CONTRACT.md).
 
 ---
 
@@ -134,8 +161,8 @@ Other file types are skipped for now. Adding a new language takes one function; 
 
 ### A universe, not a hairball
 
-The page lays the graph out as a universe. Node *groups* (Code, Data, Knowledge, Other) are clusters, node *types*
-are galaxies inside them, and high-degree hubs are the suns of solar systems with their neighbours in orbit. You
+The page lays the graph out as a universe. [File classes](#file-classes) (Python, Tests, Config, Infrastructure,
+Docs, Findings ... one colour each) are clusters, node *types* are galaxies inside them, and high-degree hubs are the suns of solar systems with their neighbours in orbit. You
 navigate it as you would a map: fly in, drill down, climb back out.
 
 | | |
@@ -330,6 +357,7 @@ Read more in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | Document | Contents |
 |---|---|
 | [docs/FOR-AGENTS.md](docs/FOR-AGENTS.md) | How Matrix is built for LLMs and coding agents: the agent loop, provenance, context budget, freshness, safety, use with any agent, prompt patterns, and the full out-of-the-box catalog of commands, flags, hooks and outputs. |
+| [docs/MEMORY-CONTRACT.md](docs/MEMORY-CONTRACT.md) | The memory contract: how findings are recorded automatically (`kb.py`), tiers and citations, retract-never-delete, the reconcile pass that retracts superseded and orphaned claims and flags stale ones, ids and format. |
 | [docs/GUIDE.md](docs/GUIDE.md) | Install, first build, Claude Code integration, querying, the full UI controls, Multiverse workflows, updating and uninstalling, troubleshooting. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, the graph data model, the indexing pipeline, cache, search, report and wiki, the rendering pipeline, and the `viz/*.js` module graph. |
 | [docs/SERVICES.md](docs/SERVICES.md) | The Multiverse engine: HTTP API reference, job lifecycle, security model, launcher, registry and hooks lifecycle. |

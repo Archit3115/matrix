@@ -67,7 +67,7 @@
 
   function colors() {
     const q = (S.theme && S.theme.rgba) || {}, set = (A, o, v) => { for (let j = 0; j < 3; j++) A[o + j] = v ? v[j] : 0; };
-    for (let c = 0; c < nC; c++) set(INK, c * 3, q[T.ink[0] + c] || q[T.ink[1] + c]);
+    for (let c = 0; c < nC; c++) set(INK, c * 3, q[T.ink[0] + MX.gi(c)] || q[T.ink[1] + MX.gi(c)]);
     T.col.forEach((k, j) => set(LC, j * 3, q[k]));
     colDirty = false; ver++;
   }
@@ -141,13 +141,17 @@
   }
 
   // ref: thread pair j | arc AREF + galaxy pair j | edge e | hot -1-e | path -1-M-e. Dirty on any value change.
-  const TMP = new Float32Array(10);
+  // seed (slot 10): the line's LOD lot in [0, 1), hashed from its ref, so the lineKeep subset gl.js draws is a
+  // property of the edge, never of where its ends are this frame (a position hash re-rolls the subset every frame
+  // while bodies orbit: idle edges blinked on and off at U3+, issue "edges flicker once zoomed in").
+  const TMP = new Float32Array(LS);
+  const lot = ref => { let h = (ref | 0) ^ 0x9e3779b9; h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
   function put(x0, y0, x1, y1, r, gg, b, a, ref, z0, z1) {
     const o = nL * LS;
     if (REF[nL] !== ref) { REF[nL] = ref; lD = true; }
     nL++;
-    TMP[0] = x0; TMP[1] = y0; TMP[2] = x1; TMP[3] = y1; TMP[4] = r; TMP[5] = gg; TMP[6] = b; TMP[7] = a; TMP[8] = z0 || 0; TMP[9] = z1 || 0;
-    for (let j = 0; j < 10; j++) if (L[o + j] !== TMP[j]) { L[o + j] = TMP[j]; lD = true; }
+    TMP[0] = x0; TMP[1] = y0; TMP[2] = x1; TMP[3] = y1; TMP[4] = r; TMP[5] = gg; TMP[6] = b; TMP[7] = a; TMP[8] = z0 || 0; TMP[9] = z1 || 0; TMP[10] = lot(ref);
+    for (let j = 0; j < LS; j++) if (L[o + j] !== TMP[j]) { L[o + j] = TMP[j]; lD = true; }
   }
   const seg = (x0, y0, x1, y1, c, a, ref, z0, z1) => put(x0, y0, x1, y1, LC[c], LC[c + 1], LC[c + 2], a, ref, z0, z1);
   const D = g.deg, nb = e => D[SRC[e]] < D[DST[e]] ? SRC[e] : DST[e], rank = e => g.w[e] * 1e6 + D[nb(e)];  // hot edge: neighbour, strength
@@ -342,6 +346,23 @@
     if (r.ptsDirty || r.lnsDirty) fail("dirty with nothing changed");
   });
 
+  // the lineKeep lot of a line depends on its ref only: moving every body leaves the drawn subset unchanged
+  // (regression: a position hash re-rolled the subset each frame, so idle edges flickered at U3+)
+  MX.selftest.add("scene.lodStable", async () => {
+    await ready();
+    if (!hasSys()) sk("no visible solar system in this graph");
+    const {run} = setup(), lots = r => { const m = new Map(); for (let j = 0; j < r.nLns; j++) m.set(r.ref[j], r.lns[j * LS + 10]); return m; };
+    const a = lots(run(3));
+    if (!a.size) sk("no lines at U3");
+    const X = S.x.slice(), Y = S.y.slice();
+    try {
+      for (let i = 0; i < N; i++) { S.x[i] += 3.7; S.y[i] -= 2.1; }
+      ver++;
+      const b = lots(run(3));
+      for (const [ref, v] of a) if (b.has(ref) && b.get(ref) !== v) fail("line " + ref + " lot " + v + " -> " + b.get(ref) + " after a move");
+      for (const v of a.values()) if (!(v >= 0 && v < 1)) fail("lot " + v + " outside [0, 1)");
+    } finally { S.x.set(X); S.y.set(Y); ver++; run(3); }
+  });
   MX.selftest.add("scene.filaments", async () => {
     await ready();
     if (!hasSys()) sk("no visible solar system in this graph");

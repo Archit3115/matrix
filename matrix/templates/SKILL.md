@@ -66,12 +66,50 @@ A Stop hook runs the `--if-stale --quiet` build at the end of every turn that
 changed a file, so the graph is normally current. Run `--full` after editing the
 config or after changes made outside the session.
 
+## Knowledge base - the memory contract
+
+The graph knows what the files say; the knowledge base (`kb.py`) keeps what you
+found out. Full rules: Matrix `docs/MEMORY-CONTRACT.md`. The short form:
+
+- **Record automatically (W1).** At the end of every turn that settles something
+  durable - a source reading, a result that was run, a resolved question, a new
+  rule - record it in the same turn, unasked. Not opinions, plans or restatements.
+- **Search first (W4).** `kb.py find <words>` (retractions first). Covered already:
+  `confirm`, `amend` or supersede it; never a twin (refused).
+- **Tier + citation (T1).** `MEASURED` (a result that ran), `SOURCE` (`` `path:line` ``),
+  `INFERRED` (+ `falsified_by`), `EXTERNAL` (docs; why it applies). Torn: the weaker.
+- **Retract, never delete (W5, W6).** `"supersedes": [old ids]` retracts them in the
+  same write; `retract` for a claim that is simply wrong.
+- **Re-check what went stale (Z3).** `STATUS.md` lists claims whose cited file
+  changed; re-read the line, then `confirm`, `amend` or `retract`.
+- **Show the result (W10).** Copy the `KB WRITE-BACK (applied)` block into your reply.
+
+```
+"{PY}" "{MX}\kb.py" record --apply <<'JSON'
+{"log": "<what, ids>", "ops": [
+  {"op": "claim", "file": "claims/<subject>.md", "tier": "SOURCE",
+   "title": "<the claim, as a fact, one line>",
+   "evidence": "`src/x.py:42` - <what the line says>",
+   "touches": ["<Name>"], "supersedes": []}
+]}
+JSON
+"{PY}" "{MX}\kb.py" find <words>          # retractions first
+"{PY}" "{MX}\kb.py" status                # live / retracted / re-check, next ids
+```
+
+Other ops: `{"op": "retract", "id", "reason", "evidence", "replaced_by"}`,
+`{"op": "confirm", "id", "evidence"}`, `{"op": "amend", "id", "tier", "text"}`.
+Without `--apply` nothing is written (dry run, same diff). Before every build the
+indexer reconciles: superseded claims and claims whose cited file is gone are
+retracted; claims whose cited file changed are flagged STALE.
+
 ## Universe UI
 
 Open `{OUT}\graph.html` in a browser: double-click it, or run
 `{OPEN}` (any shell; in PowerShell put `& ` in front).
-It is a self-contained offline page: groups form clusters, node types form
-galaxies, hubs are the bright centres.
+It is a self-contained offline page: file classes (Python, Tests, Config,
+Infrastructure, Docs, Findings ... 28 in all, one colour each) form clusters, node
+types form galaxies, hubs are the bright centres.
 
 ## Multiverse (other folders, one switcher)
 

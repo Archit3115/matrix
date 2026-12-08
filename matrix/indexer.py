@@ -33,6 +33,7 @@ from collections import Counter, defaultdict, deque
 from datetime import datetime, timezone
 
 import mxconfig
+import taxonomy
 
 # Words too common to be worth a cross-reference edge.
 STOPWORDS = {
@@ -217,6 +218,26 @@ def retarget(payload, old_id, new_id):
 # --------------------------------------------------------------------------
 # extractors -- each returns a list of node dicts and a list of edge dicts
 # --------------------------------------------------------------------------
+
+def hang_on_folders(graph, keys):
+    """Unparsed files -> IN_FOLDER -> their folder -> IN_FOLDER -> its parent.
+
+    Without an edge, a file Matrix does not parse is an orphan, and orphans are
+    hidden by default: its class (Infrastructure, Config ...) would look empty.
+    Only these files hang on folders, never parsed nodes, so a `path` query
+    between two pieces of code can never detour through the folder tree."""
+    made = set()
+    for key in keys:
+        child, parent = f"file:{key}", key.rsplit("/", 1)[0] if "/" in key else ""
+        while parent:
+            fid = f"folder:{parent}"
+            graph.add_edge(child, fid, "IN_FOLDER", "EXTRACTED")
+            if fid in made:
+                break
+            made.add(fid)
+            graph.add_node(fid, "folder", parent.rsplit("/", 1)[-1], file=parent)
+            child, parent = fid, parent.rsplit("/", 1)[0] if "/" in parent else ""
+
 
 def rel_to_work(path, cfg):
     for root in cfg["roots"]:
@@ -1006,6 +1027,8 @@ def main():
     ap.add_argument("--if-stale", action="store_true",
                     help="exit immediately unless something is newer than the "
                          "graph (cheap enough to run after every turn)")
+    ap.add_argument("--no-kb", action="store_true",
+                    help="skip the knowledge-base reconcile pass (kb.py) before the build")
     ap.add_argument("--force", action="store_true",
                     help="build even when the roots hold more than max_files files")
     args = ap.parse_args()
@@ -1021,6 +1044,18 @@ def main():
 
     graph_path = os.path.join(out_dir, "graph.json")
     html_path = os.path.join(out_dir, "graph.html")
+
+    # Memory contract (docs/MEMORY-CONTRACT.md): before every build, retract what
+    # was superseded or lost its cited source and flag what went stale, so the
+    # graph never serves an old finding as live. Never fails the build.
+    if cfg.get("kb") and os.path.isdir(cfg["kb"]) and not args.no_kb:
+        try:
+            import kb
+            for act in kb.reconcile(cfg, apply=True, quiet=True):
+                print(f"  kb: {act}")
+        except Exception as exc:
+            print(f"  (kb reconcile skipped: {type(exc).__name__}: {exc})")
+
     if (args.if_stale and not args.full and os.path.exists(graph_path)
             and os.path.exists(html_path)
             and os.path.getmtime(html_path) >= os.path.getmtime(graph_path)):
@@ -1068,6 +1103,7 @@ def main():
         os.path.join(out_dir, "graph.json"))
 
     data_exts = set(cfg["data_exts"])
+    unparsed = []   # files kept as nodes without parsing (all_files): hung on folder nodes
 
     for path, root_label, in_data in discover(cfg, out_dir):
         scanned += 1
@@ -1084,9 +1120,13 @@ def main():
             graph.add_node(f"dataset:{key}", "dataset", os.path.basename(path),
                            file=key, bytes=size)
             continue
-        if ext not in EXTRACTORS:
-            continue
-        if ext == ".json" and not cfg.get("adf_json", True):
+        if ext not in EXTRACTORS or (ext == ".json" and not cfg.get("adf_json", True)):
+            # Not parsed, still classified: every file shows up in its class
+            # (Infrastructure, Web UI, Go ...), so the universe maps the whole folder.
+            if cfg.get("all_files", True) and not in_data:
+                graph.add_node(f"file:{key}", "file", os.path.basename(path),
+                               file=key, bytes=size)
+                unparsed.append(key)
             continue
         if in_data and ext in {".json", ".yml", ".yaml"}:
             continue
@@ -1160,6 +1200,7 @@ def main():
 
     resolve(graph, out["pending_calls"], out["pending_tables"],
             out["pending_links"], out["pending_adf"])
+    hang_on_folders(graph, unparsed)
     cross_reference(graph, doc_texts)
 
     # Memory notes and docs reach search by their text, not just a file stem.
@@ -1193,6 +1234,7 @@ def main():
     for nid, node in graph.nodes.items():
         node["degree"] = len(adj.get(nid, ()))
         node["community"] = comm_of.get(nid)
+        node["cls"] = taxonomy.classify(node["type"], node.get("file"))
 
     payload = {
         "version": 1,

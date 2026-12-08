@@ -27,7 +27,8 @@
     "@media (max-width:760px){#minimap{display:none}}",
   ].join("");
   const INK = {hi: "--line-hi", mid: "--line-mid", edge: "--line-edge", lo: "--line-lo", t3: "--text-3",
-    g0: "--g0", g1: "--g1", g2: "--g2", g3: "--g3"};
+  };
+  for (let n = 0; n < MX.NG; n++) INK["g" + n] = "--g" + n;
 
   MX.module("minimap", () => {
     const C = MX.camera, U = MX.universe, stage = document.getElementById("stage");
@@ -110,7 +111,7 @@
       U.galaxies.forEach((G, k) => {
         const c = U.centerOf("galaxy", k), r = U.radiusOf("galaxy", k);
         if (!c) return;
-        const p = toMap(c[0], c[1]), R = Math.max(1.6, r * fit.k), col = ink["g" + Math.min(3, Math.max(0, G.cluster | 0))];
+        const p = toMap(c[0], c[1]), R = Math.max(1.6, r * fit.k), col = ink["g" + MX.gi(G.cluster)];
         x.fillStyle = col; x.strokeStyle = col;
         x.globalAlpha = 0.09; x.beginPath(); x.arc(p[0], p[1], R, 0, 2 * Math.PI); x.fill();
         x.globalAlpha = 0.5; x.stroke();

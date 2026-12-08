@@ -800,7 +800,7 @@
   MX.selftest.add("universe.parents", async () => {
     if (!PU) fail("payload.universe missing");
     need(); await settled();
-    if (CL.join() !== (D.groups || []).join() || (!(PU && PU.link) && CL.length !== 4)) fail("clusters != payload.groups");
+    if (CL.join() !== (D.groups || []).join() || (!(PU && PU.link) && CL.length !== MX.NG)) fail("clusters != payload.groups (one per file class)");
     for (let k = 1; k < nGal; k++) { const a = galaxies[k - 1], b = galaxies[k]; if (!(a.cluster < b.cluster || (a.cluster === b.cluster && a.type < b.type))) fail("galaxy order at " + k); }
     for (let i = 0; i < N; i++) {
       if (U.systemOf(i) !== PU.sys[i]) fail("system of " + g.id[i]);

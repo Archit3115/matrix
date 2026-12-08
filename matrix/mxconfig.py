@@ -13,6 +13,10 @@ file's directory (the install dir when there is no file).
     out_dir      generated graph, wiki, search.db, graph.html
     adf_json     parse *.json as Azure Data Factory / Synapse artifacts
     claims       parse "### [TIER] ABC-DEF-001 - ..." claim headings
+    all_files    add a node for every file Matrix does not parse (classified by
+                 taxonomy.py, so the whole folder appears in the universe)
+    kb           the knowledge base Matrix writes findings to (kb.py; see
+                 docs/MEMORY-CONTRACT.md); indexed like any other root
     title        browser title of graph.html
     max_files    a build from scratch refuses to start when the roots hold
                  more files than this (0 = no cap; indexer --force overrides)
@@ -35,9 +39,9 @@ DEFAULTS = {
     "ignore_dirs": [
         ".venv", "venv", "typings", "node_modules", ".git", "__pycache__",
         ".mypy_cache", ".pytest_cache", ".ipynb_checkpoints", ".databricks",
-        ".vscode", "dist", "build", ".egg-info",
+        ".vscode", "dist", "build", ".egg-info", ".kb_backups",
     ],
-    "ignore_globs": ["*.min.js", "*.lock", "*.log"],
+    "ignore_globs": ["*.min.js", "*.lock", "*.log", ".kb.json", ".DS_Store"],
     "ignore_paths": [],
     "data_dirs": [],
     "data_exts": [".csv", ".parquet", ".xlsx", ".xls", ".zip", ".7z", ".gz",
@@ -46,6 +50,8 @@ DEFAULTS = {
     "max_file_bytes": 2000000,
     "adf_json": False,
     "claims": True,
+    "all_files": True,
+    "kb": None,
     "out_dir": "out",
     "title": "Matrix",
     "max_files": 60000,
@@ -80,6 +86,16 @@ def load(path=None):
         cfg["memory"] = absp(cfg["memory"])
         if not any(r["label"] == "memory" for r in roots):
             roots.append({"path": cfg["memory"], "label": "memory"})
+    # the knowledge base (kb.py): default <target>/.claude/kb, false = none. It is
+    # indexed like any root, so findings are in the graph the turn they are written.
+    kb = cfg.get("kb")
+    if kb is None:
+        kb = os.path.join(os.path.dirname(HERE), "kb")
+    cfg["kb"] = absp(kb) if kb else None
+    if cfg["kb"] and not any(cfg["kb"].lower() == r["path"].lower()
+                             or cfg["kb"].lower().startswith(r["path"].lower().rstrip("/") + "/")
+                             for r in roots):
+        roots.append({"path": cfg["kb"], "label": "kb"})
     cfg["roots"] = roots
     cfg["data_dirs"] = [absp(d) for d in cfg["data_dirs"]]
     # Matrix never indexes its own code: the install dir is always ignored,

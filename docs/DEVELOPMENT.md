@@ -86,6 +86,7 @@ Both test scripts use the standard library only, and work on any OS with Python 
 ```bash
 python tests/smoke.py              # add --keep to inspect the temp folder
 python tests/selftest.py           # needs Chrome, Chromium or Edge
+python matrix/kb.py --config F status   # knowledge base: counts, next ids, re-check list
 ```
 
 ### `tests/smoke.py`
