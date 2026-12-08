@@ -453,18 +453,25 @@ flowchart TD
 | `groups`, `groupTypes` | `Code`, `Data`, `Knowledge`, `Other`, and the types in each |
 | `meta` | `[index, {tier, statement, body (280 characters, docs and memory only), partial, unresolved, external}]`, sparse |
 | `roots` | `{label: path}`, used for `file:///` links in the inspector |
-| `universe` | `{v, minDeg: 2, clusters, sys: [system index or -1 per node], sun: [node index per system]}` |
+| `universe` | `{v, minDeg: 2, clusters, sys: [system index or -1 per node], sun: [node index per system], part?: [galaxy part per node]}` |
 | `stats` | `{build: {generated, files_*}, out: {file sizes}, searchDb: {docs, built, graph_mtime, fresh}}` |
 
 **The universe hierarchy** (`build_universe`):
 
-- *Galaxy* is the pair `(cluster, type)`.
-- In each galaxy, the members are sorted by `(-degree, id)`. A member of degree 2 or more becomes a **sun** unless it
-  is adjacent to a sun already chosen, so the suns form an independent set.
+- A type's **core** (hub) is its most connected node (degree 2 or more). If several nodes tie for that degree, the type
+  splits into one galaxy per hub, and every other member joins the nearest hub: fewest hops through the type's own
+  nodes, then most shared neighbours, then the hub's id (`split_by_hubs`). `part` numbers a type's galaxies, and is
+  left out when no type splits. Below degree 2 there is no core and the type stays one galaxy.
+- *Galaxy* is the triple `(cluster, type, part)`. The page names a split galaxy "type · hub label".
+- In each galaxy, the core comes first, then the members by `(-degree, id)`. A member of degree 2 or more becomes a
+  **sun** unless it is adjacent to a sun already chosen, so the suns form an independent set.
 - Every other member binds to the sun that minimises `(-direct edges, -shared neighbours, -degree, id)`, among suns
   whose degree is at least its own. A member that binds to no sun is **dust**.
-- A sun left with no planets is demoted, and re-bound once against the surviving suns.
-- Systems are ordered by `(cluster, type, -degree, id)`.
+- A sun left with no planets is demoted, and re-bound once against the surviving suns. The core is never demoted.
+- Systems are ordered by `(cluster, type, part, -degree, id)`.
+- In the layout (`universe.js`), the core's system sits alone at the galaxy centre and every other system and the dust
+  orbit it. A galaxy of 12 or more bodies is a spiral (two arms; three from 1,500), a smaller one an elliptical.
+  Galaxies in turn orbit their cluster's centre (its largest galaxy), the outer lane once every 10 minutes.
 
 **Guards and escaping:**
 
