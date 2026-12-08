@@ -137,22 +137,16 @@ reusable workflows**, then allow **actions created by GitHub**. The workflows on
 
 ## Required status checks
 
-These are the exact check names produced by [`.github/workflows/ci.yml`](../.github/workflows/ci.yml). They are listed
-in the ruleset:
+The ruleset requires one check, `ci-ok`, produced by
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml). It passes only when every other CI job passed, so jobs can be
+added or renamed without editing the ruleset:
 
-| Check | Job |
+| Check name | What it runs |
 |---|---|
-| `lint` | `compileall` over `matrix/` and `tests/`, and `node --check` on every `.js` file |
-| `test (ubuntu-latest, py3.10)` | `python tests/smoke.py` |
-| `test (ubuntu-latest, py3.12)` | 〃 |
-| `test (ubuntu-latest, py3.13)` | 〃 |
-| `test (windows-latest, py3.10)` | 〃 |
-| `test (windows-latest, py3.12)` | 〃 |
-| `test (windows-latest, py3.13)` | 〃 |
-| `test (macos-latest, py3.10)` | 〃 |
-| `test (macos-latest, py3.12)` | 〃 |
-| `test (macos-latest, py3.13)` | 〃 |
-| `selftest` | `python tests/selftest.py` in headless Chrome on Ubuntu, webgl + nogl |
+| `lint` | `python -m compileall` over `matrix/` and `tests/`; `ruff check` with the bug rules in `ruff.toml` (pyflakes, syntax errors, pylint errors, mutable defaults, late-bound loop variables); `node --check` on every `.js` file; every config / ruleset JSON parses. |
+| `test (<os>, py<version>)` | `python tests/smoke.py` on `ubuntu-latest`, `windows-latest` and `macos-latest`, each with Python 3.10, 3.12 and 3.13: nine checks. The smoke test also asserts that Matrix never indexes its own install dir, and exercises the knowledge base (`kb.py`) and the file classes. |
+| `selftest (<os>)` | `python tests/selftest.py` in headless Chrome on Ubuntu and macOS, webgl and nogl modes. |
+| `ci-ok` | Green only when every job above succeeded. **This is the one required check.** |
 
 CodeQL's checks (`analyze (python)` and `analyze (javascript-typescript)`) are not in the required list. Review their
 results on each PR. To make them blocking as well, add a **Require code scanning results** rule to the ruleset.

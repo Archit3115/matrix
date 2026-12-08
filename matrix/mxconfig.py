@@ -41,7 +41,10 @@ DEFAULTS = {
         ".mypy_cache", ".pytest_cache", ".ipynb_checkpoints", ".databricks",
         ".vscode", "dist", "build", ".egg-info", ".kb_backups",
     ],
-    "ignore_globs": ["*.min.js", "*.lock", "*.log", ".kb.json", ".DS_Store"],
+    "ignore_globs": ["*.min.js", "*.lock", "*.log", ".kb.json", ".DS_Store", "*.matrix-bak",
+                     # secrets files: never listed, not even by name (.env.example still is)
+                     ".env", ".env.local", ".env.*.local", ".env.production",
+                     ".env.development", ".env.staging", ".env.test"],
     "ignore_paths": [],
     "data_dirs": [],
     "data_exts": [".csv", ".parquet", ".xlsx", ".xls", ".zip", ".7z", ".gz",

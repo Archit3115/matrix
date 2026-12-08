@@ -1,7 +1,7 @@
 # CI for every pull request (including from forks) and every push to main.
-# The job names below are the required status checks in
-# .github/rulesets/main-protection.json: rename a job and you must update the
-# ruleset too, or pull requests will wait forever for the old check.
+# The one required status check is `ci-ok` (.github/rulesets/main-protection.json),
+# which passes only when every other job passed; jobs can be added or renamed
+# without touching the ruleset. Run the same checks locally: python tests/ci_local.py
 #
 # Security: this workflow runs on `pull_request` only (never
 # `pull_request_target`), so fork PRs get a read-only token and no secrets.
@@ -36,10 +36,17 @@ jobs:
           python-version: "3.12"
       - name: Compile every Python file
         run: python -m compileall -q matrix tests
+      - name: Lint Python (ruff, bug rules in ruff.toml)
+        run: |
+          python -m pip install --disable-pip-version-check -q "ruff==0.14.0"
+          ruff check --output-format github matrix tests
       - name: Syntax-check every JavaScript file
         run: |
           node --version
           find matrix -name '*.js' -print0 | sort -z | xargs -0 -n1 node --check
+      - name: Validate JSON (config example, ruleset, templates)
+        run: |
+          for f in config.example.json .github/rulesets/*.json; do python -m json.tool "$f" > /dev/null || exit 1; done
 
   test:
     name: test (${{ matrix.os }}, py${{ matrix.python-version }})
@@ -60,10 +67,17 @@ jobs:
       - name: Smoke test
         run: python tests/smoke.py
 
+  # The page self-test on Linux and macOS: macOS temp folders sit behind a symlink
+  # (/var -> /private/var), which is exactly where a path bug once let Matrix index
+  # its own code; running here keeps that class of bug visible.
   selftest:
-    name: selftest
-    runs-on: ubuntu-latest
+    name: selftest (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -72,7 +86,29 @@ jobs:
         with:
           python-version: "3.12"
       - name: Page self-test in headless Chrome
+        shell: bash
         run: |
-          export CHROME="$(command -v google-chrome || command -v google-chrome-stable)"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            export CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+          else
+            export CHROME="$(command -v google-chrome || command -v google-chrome-stable)"
+          fi
           "$CHROME" --version
           python tests/selftest.py --modes webgl,nogl
+
+  # The one required status check (.github/rulesets/main-protection.json): green
+  # only when every job above succeeded. Rename or add jobs freely; the ruleset
+  # does not change.
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [lint, test, selftest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every CI job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "job results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = "success" ] || { echo "::error::a CI job ended '$r'"; exit 1; }; done

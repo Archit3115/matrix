@@ -92,7 +92,8 @@ BY_EXT = {
               ".mp4", ".mov", ".webm", ".mp3", ".wav", ".ttf", ".otf", ".woff", ".woff2"},
     "archive": {".zip", ".7z", ".gz", ".tgz", ".tar", ".bz2", ".xz", ".rar", ".bak", ".bin",
                 ".exe", ".dll", ".so", ".dylib", ".whl", ".jar", ".class", ".pyc"},
-    "docs": {".md", ".markdown", ".rst", ".txt", ".adoc", ".org", ".tex"},
+    "docs": {".md", ".markdown", ".rst", ".txt", ".adoc", ".org", ".tex",
+             ".mmd", ".mermaid", ".puml", ".plantuml", ".dot", ".gv"},
 }
 _EXT = {e: k for k, exts in BY_EXT.items() for e in exts}
 
@@ -103,6 +104,9 @@ BUILD_NAMES = {
     "tsconfig.json", "babel.config.js", "webpack.config.js", "vite.config.ts",
     "vite.config.js", "rollup.config.js", "justfile", "tox.ini", "noxfile.py",
 }
+CONFIG_NAMES = {".gitignore", ".dockerignore", ".gitattributes", ".editorconfig", ".npmrc",
+                ".nvmrc", ".python-version", ".prettierrc", ".eslintrc", ".flake8",
+                ".pylintrc", ".pre-commit-config.yaml", "codeowners", ".mailmap"}
 INFRA_NAMES = {"dockerfile", "docker-compose.yml", "docker-compose.yaml", "compose.yml",
                "compose.yaml", "jenkinsfile", "procfile", "vagrantfile", ".gitlab-ci.yml",
                "azure-pipelines.yml", "bitbucket-pipelines.yml", "skaffold.yaml"}
@@ -128,6 +132,8 @@ def _by_path(path):
     if name in BUILD_NAMES or re.match(r"requirements.*\.(txt|in)$", name):
         return "build"
     cls = _EXT.get(ext)
+    if name in CONFIG_NAMES or name.startswith(".env"):
+        cls = "config"
     if cls in CODE and (TEST_NAME.search(name) or TEST_DIRS & set(parts)):
         return "tests"
     if cls in ("config", "shell") and INFRA_DIRS & set(parts):
