@@ -1,9 +1,9 @@
-"""Run the CI checks locally, in the order CI runs them.
+"""Run every check Matrix has: the gate to pass before a pull request merges.
 
     python tests/ci_local.py [--skip-selftest]
 
-The same gate as .github/workflows/ci.yml (lint, smoke test, page self-test),
-for when Actions cannot run or before pushing. Stdlib only: ruff and node are
+Lint, smoke test and page self-test, in that order. The repository has no
+hosted CI, so this is the check. Stdlib only: ruff and node are
 used when they are on PATH and reported as skipped when they are not; the page
 self-test needs Chrome, Chromium or Edge. Exits non-zero if any check failed.
 """
